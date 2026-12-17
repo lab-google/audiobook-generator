@@ -1,7 +1,7 @@
 {
   "schema_version": 3,
-  "revision": 1235,
-  "updated_at": "2026-12-17T06:29:58.689336+00:00",
+  "revision": 1236,
+  "updated_at": "2026-12-17T13:41:22.977114+00:00",
   "queue": [
     {
       "task_id": "book-20261125-fa954c09",
