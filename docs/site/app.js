@@ -341,6 +341,7 @@ function postProductionReceipt(t){
  return "後製 Run #"+id+"：GitHub 回報"+status+"。";
 }
 function renderProgressSummary(t){
+ window.audioPartInspection?.syncTask(t);
  const detail=[
   "書名："+(t.book_title||"待解析"),
   "狀態："+statusName(t.status),

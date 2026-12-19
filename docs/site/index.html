@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>AUDIO · 有聲小說製作平台</title>
-<link rel="stylesheet" href="./style.css?v=20261219-guide">
+<link rel="stylesheet" href="./style.css?v=20261219-part-inspection">
 </head>
 <body>
 <div class="layout">
@@ -204,8 +204,17 @@
 <div class="inline-actions"><button id="progress-refresh-now" type="button" class="secondary">重新整理進度及工作步驟</button>
 <span class="muted" id="progress-auto-status" aria-live="polite">準備同步</span></div>
 <pre id="progress-detail" class="progress-detail"></pre>
+<details id="audio-part-inspection" class="audio-part-inspection">
+<summary>逐部核對字幕、影片與發布紀錄</summary>
+<p class="muted">選擇這次從發布檢查點解壓的 <code>part_execution.json</code>；這是使用者匯入的本機紀錄，未向 GitHub 或 YouTube 查證。檔案只在瀏覽器內讀取，不上傳，也不發任務。</p>
+<label for="audio-part-record">本機逐部紀錄</label>
+<input id="audio-part-record" type="file" accept=".json,application/json" disabled>
+<p id="audio-part-status" role="status">此作品尚未確認後製執行紀錄，暫不能核對。</p>
+<div id="audio-part-results"></div>
+</details>
 <h3>Actions 工作與步驟</h3><div id="progress-jobs" class="progress-job-list" aria-live="polite"></div>
-<h3>GitHub 成品／審核 Artifact 下載</h3><div id="progress-artifacts" class="progress-artifact-list"></div>
+<h3>這次流程的檔案與附件</h3><p class="muted">原稿、封面、章節工作清冊與發布檢查點用途不同；附件能列出不代表有完整影片或已上傳。</p>
+<div id="progress-artifacts" class="progress-artifact-list"></div>
 <p class="muted">原始 Worker 日誌由 GitHub Actions 保留；點選上方 Run 的日誌連結即可查看，不另存副本。</p>
 <div class="dialog-actions"><button class="secondary" type="button" id="progress-close">關閉</button></div>
 </dialog>
@@ -331,5 +340,5 @@
 <footer>資料由 GitHub API 即時讀取；GitHub Pages 不會在瀏覽器執行 Python、TTS 或影片轉檔。</footer>
 </main>
 </div>
-<script src="./app.js?v=20261219-preflight-check" defer></script><script src="./production-guide.js?v=20261219-preflight-check" defer></script><script src="./bridge.js?v=20261219-command-receipts" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
+<script src="./app.js?v=20261219-part-inspection" defer></script><script src="./part-inspection.js?v=20261219-part-inspection" defer></script><script src="./production-guide.js?v=20261219-preflight-check" defer></script><script src="./bridge.js?v=20261219-command-receipts" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
 </body></html>
