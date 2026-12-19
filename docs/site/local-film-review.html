@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- CSP hashes deliberately pin the only script and style. Recalculate them when either block changes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-f69CULPGj/7k40oe66H+RTdD+1on5UCLZhaPuJIdA34='; style-src 'sha256-BwcncW5iqmkcdRMf0DXoZbRKzEW4rBHt5r3PzyfFeiI='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fEqIZIB0zVmM8l/zbos7Aybfim6sFYnLYRtzs9BmS8U='; style-src 'sha256-1jDZHrVuiulJsMYhbXpUw0qglry7+ZP9Qx0VyKq6Obg='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>本機成片試播</title>
 <style>
 :root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.5 system-ui,"Noto Sans CJK TC",sans-serif}
@@ -13,6 +13,13 @@
 small{color:#405975}label{font-weight:650}input{font:inherit;width:100%}
 button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px solid #a7bed8;border-radius:6px;padding:5px 8px;cursor:pointer;text-align:center}
 :focus-visible{outline:2px solid #176fbe;outline-offset:2px}button:disabled{opacity:.55;cursor:default}
+.cue-review{margin:12px 0 3px;padding:9px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
+.cue-review summary{font-weight:700;cursor:pointer}#cue-query{border:1px solid #a7bed8;border-radius:5px;padding:5px 7px;min-height:40px;margin-top:3px}
+#cue-results{padding:0;list-style:none;margin:5px 0}#cue-results li+li{margin-top:4px}
+#cue-results button{text-align:left;width:100%;overflow-wrap:anywhere}
+#cue-results time{display:block;font-weight:650;color:#385477}
+#cue-results button[data-current=true]{border-color:#1c69af;background:#edf6ff}
+.cue-page{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
 .states{display:grid;gap:8px;margin:12px 0}.states>div{min-width:0;background:white;border:1px solid #d5e1ee;border-radius:6px;padding:8px}
 .states p{overflow-wrap:anywhere}#player video{display:block;width:100%;max-height:340px;background:#152535;border-radius:6px}
 #player:empty{display:none}.actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
@@ -39,6 +46,18 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  <button type="button" id="jump-sub-last" disabled>末句字幕</button>
  <button type="button" id="clear-preview">清除影片與字幕</button>
 </div>
+<details class="cue-review" id="cue-review" hidden>
+<summary>逐句核對 SRT 字幕</summary>
+<p><small>搜尋原字幕文字，再點結果定位到該句。時間碼來自你選的 SRT，不會改動影片、字幕或正式章節。</small></p>
+<label for="cue-query">找一句字幕</label>
+<input id="cue-query" type="search" maxlength="100" autocomplete="off" placeholder="輸入字幕的文字">
+<p id="cue-status" role="status"></p>
+<ul id="cue-results" aria-label="符合搜尋的字幕"></ul>
+<div class="cue-page">
+ <button type="button" id="cue-prev">上一組字幕</button>
+ <button type="button" id="cue-next">下一組字幕</button>
+</div>
+</details>
 </main>
 <script>
 "use strict";
@@ -46,7 +65,9 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  const el=id=>document.getElementById(id);
  const mp4=el("local-mp4"),srt=el("local-srt"),player=el("player"),nav=el("viewer-nav");
  const maxFilm=20*1024**3,maxSrt=5*1024**2,maxCues=30000;
- let video=null,media="",track=null,cues=[],filmGen=0,subGen=0;
+ let video=null,media="",track=null,cues=[],filmGen=0,subGen=0,cuePage=0,cueMatches=[];
+ const cueLimit=10;
+ const searchKey=s=>String(s).normalize("NFKC").toLowerCase();
  function note(id,value){el(id).textContent=value;}
  function stamp(seconds){
    const ms=Math.round(seconds*1000),rest=ms%1000,s=Math.floor(ms/1000);
@@ -80,7 +101,7 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
    if(caption.length>8192||/[\u0000-\u0008\u000b-\u001f]/u.test(caption))throw Error("第 "+(i+1)+" 段字幕文字不合格式。");
    const from=toSeconds(times,1),to=toSeconds(times,5);
    if(to<=from)throw Error("第 "+(i+1)+" 段字幕的結束時間沒有晚於開始時間。");
-   return {from,to,caption:caption.replace(/[&<>]/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[x]))};
+   return {from,to,index:i+1,plain:caption,search:searchKey(caption),caption:caption.replace(/[&<>]/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[x]))};
   }).sort((a,b)=>a.from-b.from||a.to-b.to);
  }
  function showSrt(visible){
@@ -88,8 +109,41 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
   const button=el("toggle-srt");button.setAttribute("aria-pressed",String(visible));
   button.textContent=visible?"隱藏 SRT 字幕":"顯示 SRT 字幕";
  }
+ function highlightCurrentCue(){
+  const at=video?.currentTime;
+  for(const node of el("cue-results").querySelectorAll("button")){
+   const here=Number.isFinite(at)&&at>=Number(node.dataset.from)&&at<Number(node.dataset.to);
+   node.dataset.current=String(here);
+  }
+ }
+ function renderCueResults(){
+  const view=el("cue-results"),rows=cueMatches.slice(cuePage*cueLimit,(cuePage+1)*cueLimit);
+  view.replaceChildren();
+  for(const cue of rows){
+   const item=document.createElement("li"),button=document.createElement("button");
+   const time=document.createElement("time"),text=document.createElement("span");
+   button.type="button";button.dataset.from=String(cue.from);button.dataset.to=String(cue.to);
+   time.textContent="第 "+cue.index+" 段｜"+stamp(cue.from)+" 至 "+stamp(cue.to);
+   text.textContent=cue.plain;
+   button.append(time,text);button.addEventListener("click",()=>jumpCue(cue));item.append(button);view.append(item);
+  }
+  const starting=cuePage*cueLimit;
+  note("cue-status",rows.length?("符合 "+cueMatches.length+" 段"+(rows.length===cueMatches.length?"。":"，顯示搜尋結果第 "+(starting+1)+" 至 "+(starting+rows.length)+" 筆。")):"找不到符合的字幕。");
+  el("cue-prev").disabled=cuePage===0;
+  el("cue-next").disabled=starting+rows.length>=cueMatches.length;
+  highlightCurrentCue();
+ }
+ function filterCues(){
+  cuePage=0;
+  const q=searchKey(el("cue-query").value.trim());
+  cueMatches=q?cues.filter(cue=>cue.search.includes(q)):cues;
+  renderCueResults();
+ }
  function clearCaptions(){
   ++subGen;
+  const review=el("cue-review");
+  review.open=false;review.hidden=true;el("cue-query").value="";
+  cuePage=0;cueMatches=[];el("cue-results").replaceChildren();note("cue-status","");
   if(track){track.mode="hidden";for(const cue of [...(track.cues||[])])track.removeCue(cue);track.mode="disabled";}
   cues=[];showSrt(false);if(track)track.mode="disabled";el("toggle-srt").disabled=true;el("jump-sub-first").disabled=true;el("jump-sub-last").disabled=true;
  }
@@ -123,6 +177,8 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
     note("video-note","已讀到影片長度 "+stamp(node.duration)+"，畫面 "+node.videoWidth+" × "+node.videoHeight+"。請按播放抽查。");
     note("srt-note","可選擇 UTF-8 字幕。未選擇前不顯示字幕。");
    });
+   node.addEventListener("timeupdate",highlightCurrentCue);
+   node.addEventListener("seeked",highlightCurrentCue);
    node.addEventListener("error",()=>{
     if(video!==node)return;
     clearFilm();mp4.value="";note("video-note","這個瀏覽器無法讀取影片或其編碼。請改用可在瀏覽器播放的 MP4。");
@@ -151,6 +207,7 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
    track ||= video.addTextTrack("subtitles","本機字幕","zh-Hant");
    for(const cue of parsed)track.addCue(new VTTCue(cue.from,cue.to,cue.caption));
    cues=parsed;el("toggle-srt").disabled=false;showSrt(true);el("jump-sub-first").disabled=false;el("jump-sub-last").disabled=false;
+   el("cue-review").hidden=false;filterCues();
    note("srt-note","已載入 "+cues.length+" 段字幕；時間落在影片範圍內。請試播核對內容與同步；也可隱藏 SRT，比對影片原有字幕。");
   }catch(e){
    if(generation!==subGen)return;
@@ -165,6 +222,9 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  el("toggle-srt").addEventListener("click",()=>{if(track&&cues.length)showSrt(track.mode!=="showing");});
  el("jump-sub-first").addEventListener("click",()=>jumpCue(cues[0]));
  el("jump-sub-last").addEventListener("click",()=>jumpCue(cues.at(-1)));
+ el("cue-query").addEventListener("input",filterCues);
+ el("cue-prev").addEventListener("click",()=>{if(cuePage>0){--cuePage;renderCueResults();}});
+ el("cue-next").addEventListener("click",()=>{if((cuePage+1)*cueLimit<cueMatches.length){++cuePage;renderCueResults();}});
  el("clear-preview").addEventListener("click",()=>{clearFilm();mp4.value="";note("video-note","已清除影片與字幕。");mp4.focus();});
  window.addEventListener("pagehide",clearFilm);
 })();
