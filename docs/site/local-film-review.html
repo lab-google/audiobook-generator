@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- CSP hashes deliberately pin the only script and style. Recalculate them when either block changes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fEqIZIB0zVmM8l/zbos7Aybfim6sFYnLYRtzs9BmS8U='; style-src 'sha256-1jDZHrVuiulJsMYhbXpUw0qglry7+ZP9Qx0VyKq6Obg='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-R4M6F7XgDaDRFfxz/JI0g8xDN0ud/X2t30LWxEhZBcE='; style-src 'sha256-7C9qqFxDQcEB3oSHvnqR4upjudc11LN8HKyapCPonTw='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>本機成片試播</title>
 <style>
 :root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.5 system-ui,"Noto Sans CJK TC",sans-serif}
@@ -20,6 +20,18 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
 #cue-results time{display:block;font-weight:650;color:#385477}
 #cue-results button[data-current=true]{border-color:#1c69af;background:#edf6ff}
 .cue-page{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.yt-draft{margin:12px 0 3px;padding:10px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
+.yt-draft summary{font-weight:700;cursor:pointer}
+.yt-draft label{display:block;margin-top:7px}
+.yt-draft textarea{display:block;width:100%;resize:vertical;min-height:95px;max-height:240px;padding:7px;border:1px solid #a7bed8;border-radius:5px;font:inherit;color:inherit}
+.yt-draft textarea[readonly]{min-height:80px;background:#f1f6fb}
+#yt-chapter-status[data-state=failed]{font-weight:700;color:#8d2722}
+#yt-chapter-status[data-state=valid]{font-weight:700;color:#176142}
+#yt-chapter-markers{padding:0;list-style:none;display:grid;gap:4px;margin:6px 0}
+#yt-chapter-markers button{text-align:left;width:100%;overflow-wrap:anywhere}
+#yt-chapter-markers time{display:block;font-weight:650;color:#385477}
+#yt-chapter-markers button[aria-current=true]{border-color:#1c69af;background:#edf6ff}
+@media(min-width:580px){#yt-chapter-markers{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .states{display:grid;gap:8px;margin:12px 0}.states>div{min-width:0;background:white;border:1px solid #d5e1ee;border-radius:6px;padding:8px}
 .states p{overflow-wrap:anywhere}#player video{display:block;width:100%;max-height:340px;background:#152535;border-radius:6px}
 #player:empty{display:none}.actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
@@ -58,6 +70,26 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  <button type="button" id="cue-next">下一組字幕</button>
 </div>
 </details>
+<details class="yt-draft" id="yt-chapter-review" hidden>
+<summary>YouTube 說明欄章節｜核對與跳轉</summary>
+<p><small>貼上從製作計畫取得的時間與標題，或手動輸入。這裡只用目前試播的 MP4 檢查格式與長度，請再跳轉核對畫面。SRT 字幕不會自動變成章節；資訊小卡另在 YouTube Studio 設定。</small></p>
+<label for="yt-chapter-draft">依序貼上或輸入，一行一個時間與章節名</label>
+<textarea id="yt-chapter-draft" maxlength="12000" rows="4" spellcheck="false" autocapitalize="off" placeholder="00:00 開場&#10;00:12 第一段&#10;00:24 第二段"></textarea>
+<button id="yt-chapter-check" type="button">用這部影片檢查章節</button>
+<p id="yt-chapter-status" role="status">還沒檢查章節。</p>
+<div id="yt-chapter-checked" hidden>
+ <p><small>請點時間抽查各段畫面。章節與其他說明合計須在 5,000 字內。這是本機檢查，不代表與所選作品相符或已提交 YouTube。</small></p>
+ <ol id="yt-chapter-markers" aria-label="說明欄章節的抽查位置"></ol>
+ <div class="cue-page" id="yt-chapter-pager" hidden>
+  <button type="button" id="yt-chapter-prev">上一組章節</button>
+  <span id="yt-chapter-page" role="status"></span>
+  <button type="button" id="yt-chapter-next">下一組章節</button>
+ </div>
+ <label for="yt-chapter-ready">說明欄章節文字（可自行複製）</label>
+ <textarea id="yt-chapter-ready" spellcheck="false" rows="3" readonly></textarea>
+ <button id="yt-chapter-select" type="button">選取章節文字</button>
+</div>
+</details>
 </main>
 <script>
 "use strict";
@@ -66,13 +98,96 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  const mp4=el("local-mp4"),srt=el("local-srt"),player=el("player"),nav=el("viewer-nav");
  const maxFilm=20*1024**3,maxSrt=5*1024**2,maxCues=30000;
  let video=null,media="",track=null,cues=[],filmGen=0,subGen=0,cuePage=0,cueMatches=[];
- const cueLimit=10;
+ const cueLimit=10,ytChapterLimit=8;
+ let ytChapters=[],ytPage=0;
+ const ytDraft=el("yt-chapter-draft");
  const searchKey=s=>String(s).normalize("NFKC").toLowerCase();
  function note(id,value){el(id).textContent=value;}
  function stamp(seconds){
    const ms=Math.round(seconds*1000),rest=ms%1000,s=Math.floor(ms/1000);
    const two=n=>String(n).padStart(2,"0");
    return two(Math.floor(s/3600))+":"+two(Math.floor(s/60)%60)+":"+two(s%60)+"."+String(rest).padStart(3,"0");
+ }
+ function chapterStamp(seconds){
+  const value=stamp(seconds).split(".")[0];
+  return seconds<3600?value.slice(3):value;
+ }
+ function parseDescriptionChapters(raw,duration){
+  const lines=raw.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").trim().split("\n");
+  if(lines[0]==="⏳ 影片章節時間軸：")lines.shift();
+  const rows=[];
+  for(const [i,line] of lines.entries()){
+   const plain=line.trim();if(!plain)continue;
+   const m=/^(?:(\d{1,5}):)?([0-5]?\d):([0-5]\d)[ 	]+(\S.*?)$/u.exec(plain);
+   if(!m||/[\u0000-\u001f\u007f]/u.test(m[4]))throw Error("第 "+(i+1)+" 行無有效時間碼或章節名，請用 00:00 標題（或 01:02:03 標題）。");
+   if(/[<>]/u.test(m[4]))throw Error("第 "+(i+1)+" 行的章節名含 YouTube 說明欄不接受的半形 < 或 >。");
+   const start=Number(m[1]||0)*3600+Number(m[2])*60+Number(m[3]);
+   if(!rows.length&&start!==0)throw Error("第一個時間點必須是 00:00。");
+   if(start>=duration)throw Error("第 "+(i+1)+" 行的時間超出影片長度。");
+   const last=rows.at(-1);
+   if(last&&start<=last.start)throw Error("第 "+(i+1)+" 行的時間應晚於上一章，不可重複或倒序。");
+   if(last&&start-last.start<10)throw Error("第 "+(i+1)+" 行的時間距離上一章不足 10 秒。");
+   rows.push({start,title:m[4]});
+  }
+  if(rows.length<3)throw Error("YouTube 說明欄至少要 3 個章節時間點；不足時不要把字幕當章節。");
+  if(duration-rows.at(-1).start<10)throw Error("最後一章到影片結尾不足 10 秒，請調整最後一個時間點或合併相鄰段落。");
+  const exported=rows.map(row=>chapterStamp(row.start)+" "+row.title).join("\n");
+  if([...exported].length>5000)throw Error("章節文字本身已超過 YouTube 說明欄 5,000 字上限。請縮短後重試。");
+  return {rows,exported};
+ }
+ function clearChapterDraftResult(message,theme=""){
+  ytChapters=[];ytPage=0;
+  el("yt-chapter-markers").replaceChildren();
+  el("yt-chapter-page").textContent="";
+  el("yt-chapter-ready").value="";
+  el("yt-chapter-checked").hidden=true;
+  el("yt-chapter-status").dataset.state=theme;
+  note("yt-chapter-status",message);
+ }
+ function resetChapterDraft(){
+  ytDraft.value="";
+  const review=el("yt-chapter-review");review.open=false;review.hidden=true;
+  clearChapterDraftResult("還沒檢查章節。");
+ }
+ function highlightChapterDraft(){
+  const at=video?.currentTime;
+  for(const button of el("yt-chapter-markers").querySelectorAll("button")){
+   const index=Number(button.dataset.index);
+   const here=Number.isFinite(at)&&at>=ytChapters[index].start&&at<(ytChapters[index+1]?.start??video.duration);
+   button.setAttribute("aria-current",String(here));
+  }
+ }
+ function showChapterDraftPage(){
+  const start=ytPage*ytChapterLimit, markers=el("yt-chapter-markers");
+  markers.replaceChildren();
+  for(let i=start;i<Math.min(start+ytChapterLimit,ytChapters.length);i++){
+   const entry=ytChapters[i],li=document.createElement("li"),button=document.createElement("button");
+   const time=document.createElement("time"),title=document.createElement("span");
+   button.type="button";button.dataset.index=String(i);time.textContent=chapterStamp(entry.start);
+   title.textContent=entry.title;li.append(button);button.append(time,title);
+   button.addEventListener("click",()=>jump(entry.start));markers.append(li);
+  }
+  el("yt-chapter-pager").hidden=ytChapters.length<=ytChapterLimit;
+  el("yt-chapter-prev").disabled=!ytPage;
+  el("yt-chapter-next").disabled=start+ytChapterLimit>=ytChapters.length;
+  note("yt-chapter-page",(start+1)+"–"+Math.min(start+ytChapterLimit,ytChapters.length)+" / "+ytChapters.length);
+  highlightChapterDraft();
+ }
+ function checkChapterDraft(){
+  clearChapterDraftResult("還沒檢查章節。");
+  if(!video||!Number.isFinite(video.duration)||video.duration<=0)return;
+  if(!ytDraft.value.trim()){
+   clearChapterDraftResult("請先貼上或輸入時間與章節名稱。","failed");return;
+  }
+  try{
+   const parsed=parseDescriptionChapters(ytDraft.value,video.duration);
+   ytChapters=parsed.rows;
+   el("yt-chapter-ready").value=parsed.exported;
+   el("yt-chapter-checked").hidden=false;
+   el("yt-chapter-status").dataset.state="valid";
+   note("yt-chapter-status",ytChapters.length+" 個章節格式符合目前試播的影片長度。請點時間核對畫面。");
+   showChapterDraftPage();
+  }catch(e){clearChapterDraftResult(e.message,"failed");}
  }
  async function appearsMp4(file){
   const view=new DataView(await file.slice(0,65536).arrayBuffer());
@@ -148,7 +263,7 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
   cues=[];showSrt(false);if(track)track.mode="disabled";el("toggle-srt").disabled=true;el("jump-sub-first").disabled=true;el("jump-sub-last").disabled=true;
  }
  function clearFilm(){
-  ++filmGen;clearCaptions();nav.hidden=true;srt.disabled=true;srt.value="";
+  ++filmGen;clearCaptions();resetChapterDraft();nav.hidden=true;srt.disabled=true;srt.value="";
   if(video){video.pause();video.removeAttribute("src");video.load();}
   player.replaceChildren();video=null;track=null;
   if(media){URL.revokeObjectURL(media);media="";}
@@ -173,12 +288,14 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
     if(!node.videoWidth||!node.videoHeight||!Number.isFinite(node.duration)||node.duration<=0){
      clearFilm();mp4.value="";note("video-note","此檔案沒有可播放的影片畫面或有效長度。");return;
     }
-    node.hidden=false;nav.hidden=false;srt.disabled=false;
+    node.hidden=false;nav.hidden=false;srt.disabled=false;el("yt-chapter-review").hidden=false;
     note("video-note","已讀到影片長度 "+stamp(node.duration)+"，畫面 "+node.videoWidth+" × "+node.videoHeight+"。請按播放抽查。");
     note("srt-note","可選擇 UTF-8 字幕。未選擇前不顯示字幕。");
    });
    node.addEventListener("timeupdate",highlightCurrentCue);
    node.addEventListener("seeked",highlightCurrentCue);
+   node.addEventListener("timeupdate",highlightChapterDraft);
+   node.addEventListener("seeked",highlightChapterDraft);
    node.addEventListener("error",()=>{
     if(video!==node)return;
     clearFilm();mp4.value="";note("video-note","這個瀏覽器無法讀取影片或其編碼。請改用可在瀏覽器播放的 MP4。");
@@ -225,7 +342,12 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  el("cue-query").addEventListener("input",filterCues);
  el("cue-prev").addEventListener("click",()=>{if(cuePage>0){--cuePage;renderCueResults();}});
  el("cue-next").addEventListener("click",()=>{if((cuePage+1)*cueLimit<cueMatches.length){++cuePage;renderCueResults();}});
- el("clear-preview").addEventListener("click",()=>{clearFilm();mp4.value="";note("video-note","已清除影片與字幕。");mp4.focus();});
+ ytDraft.addEventListener("input",()=>clearChapterDraftResult("文字已變更，請重新檢查。"));
+ el("yt-chapter-check").addEventListener("click",checkChapterDraft);
+ el("yt-chapter-prev").addEventListener("click",()=>{if(ytPage){--ytPage;showChapterDraftPage();}});
+ el("yt-chapter-next").addEventListener("click",()=>{if((ytPage+1)*ytChapterLimit<ytChapters.length){++ytPage;showChapterDraftPage();}});
+ el("yt-chapter-select").addEventListener("click",()=>{const text=el("yt-chapter-ready");text.focus();text.select();});
+ el("clear-preview").addEventListener("click",()=>{clearFilm();mp4.value="";note("video-note","已清除影片、字幕與章節草稿。");mp4.focus();});
  window.addEventListener("pagehide",clearFilm);
 })();
 </script>
