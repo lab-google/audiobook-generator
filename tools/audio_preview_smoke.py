@@ -23,8 +23,12 @@ from src.video_gen import generate_chapter_video
 
 TITLE = "The Clockmaker's Lantern"
 CHAPTERS = (
-    ("The bridge", "A lantern swung above the little bridge. Each time it moved the clockmaker saw the next plank. Halfway across she stopped and held the light for the old dog behind her."),
-    ("Dawn", "The clock struck dawn. They made it safely home. On the clocks that morning the minute hands pointed in different directions but the little brass lantern still shone above the door."),
+    ("The bridge", ("A lantern swung above the little bridge.", "Each time it moved the clockmaker",
+                    "saw the next plank.", "Halfway across she stopped",
+                    "and held the light", "for the old dog behind her.")),
+    ("Dawn", ("The clock struck dawn.", "They made it safely home.", "On the clocks that morning",
+              "the minute hands pointed", "in different directions but",
+              "the little brass lantern", "still shone above the door.")),
 )
 
 def no_network(event, _args):
@@ -55,15 +59,25 @@ def render(out):
         for folder in ["Audio","Images","Video","Subtitles"]:
             (w/folder).mkdir(parents=True)
         clips=[]; srts=[]; lengths=[]
-        for n,(name,line) in enumerate(CHAPTERS,1):
+        for n,(name,lines) in enumerate(CHAPTERS,1):
             stem=f"{TITLE}_chapter_{n}"
             wav=w/"Audio"/(stem+".wav"); jpg=w/"Images"/(stem+".jpg"); srt=w/"Subtitles"/(stem+".srt")
-            speech=root/f"speech-{n}.txt"; speech.write_text(line,encoding="ascii")
-            subprocess.run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",f"flite=textfile=speech-{n}.txt:voice=slt",
-                            "-ac","1","-ar","24000",str(wav)],cwd=root,check=True)
-            # Each sentence is a separate cue in normal production. The preview
-            # has one short original paragraph per chapter and one WAV per cue.
-            generate_chapter_srt([str(wav)],[line],str(srt));card(jpg,name,n)
+            # Use real per-utterance WAV boundaries (the normal subtitle
+            # generator's input), not a guessed timeline across a paragraph.
+            chunks=[]
+            with wave.open(str(wav),"wb") as full:
+                full.setparams((1,2,24000,0,"NONE","not compressed"))
+                for k,line in enumerate(lines,1):
+                    txt=root/f"speech-{n}-{k}.txt"; txt.write_text(line,encoding="ascii")
+                    clip=root/f"speech-{n}-{k}.wav"
+                    subprocess.run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",f"flite=textfile={txt.name}:voice=slt",
+                                    "-ac","1","-ar","24000",str(clip)],cwd=root,check=True)
+                    with wave.open(str(clip),"rb") as src:
+                        if (src.getnchannels(),src.getsampwidth(),src.getframerate())!=(1,2,24000):
+                            raise RuntimeError("Preview utterance format changed")
+                        full.writeframes(src.readframes(src.getnframes()))
+                    chunks.append(str(clip))
+            generate_chapter_srt(chunks,lines,str(srt));card(jpg,name,n)
             if n==1: shutil.copyfile(jpg,out/"thumbnail.jpg")
             clip,duration=generate_chapter_video(TITLE,str(wav),str(w),str(w/"Video"),[])
             if not clip or not duration: raise RuntimeError(f"No rendered video for chapter {n}")
@@ -79,6 +93,9 @@ def render(out):
         merge_srts(srts,lengths,str(out/"captions.srt"))
         validate_video(str(final),sum(lengths),expected_resolution=(1280,720),expected_video_codec="h264",expected_audio_codec="aac")
         validate_srt(str(out/"captions.srt"),sum(lengths))
+        cues=(out/"captions.srt").read_text(encoding="utf-8").strip().split("\n\n")
+        if len(cues)!=sum(len(lines) for _,lines in CHAPTERS) or any(len(c.splitlines()[2:])>2 for c in cues):
+            raise RuntimeError("An original preview subtitle is missing or exceeds the two-line safe area")
         # Decode every stream, not merely the container header.
         subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(final),"-map","0:v","-map","0:a",
                         "-fps_mode","passthrough","-threads","1","-f","null",os.devnull],check=True)
@@ -89,7 +106,7 @@ def render(out):
             f"00:00 Chapter 1 / {CHAPTERS[0][0]}\n00:{int(lengths[0]):02d} Chapter 2 / {CHAPTERS[1][0]}\n"
             "Native YouTube cards: after a real, authorized upload, add the complete public playlist card at 00:13 in Studio if eligible. "
             "Only later episodes also link the first public episode at 00:03. This preview is not a card receipt.\n",encoding="utf-8")
-        receipt={"schema":1,"fixture":"original-clockmaker-v1","upload_attempted":False,"media":info,
+        receipt={"schema":1,"fixture":"original-clockmaker-v2","upload_attempted":False,"media":info,
                  "chapter_count":len(clips),"sha256":{p.name:digest(p) for p in sorted(out.iterdir())}}
         (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n",encoding="utf-8")
         print(json.dumps(receipt),flush=True)
