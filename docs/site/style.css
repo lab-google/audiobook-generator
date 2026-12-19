@@ -211,3 +211,10 @@
 .post-evidence h3{margin:0 0 6px;font-size:1.03rem}
 .post-evidence p{margin:6px 0;line-height:1.55}
 .post-evidence button{margin-top:4px;min-height:38px;max-width:100%;white-space:normal}
+.post-file-review{margin:12px 0 6px;padding-top:12px;border-top:1px solid var(--line,#d8dfe9)}
+.post-file-review h4{margin:0 0 6px;scroll-margin-block-start:12px}
+.post-file-review h4:focus-visible{outline:2px solid #647c95;outline-offset:4px}
+.post-file-review dl{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0}
+.post-file-review dl div{padding:7px 9px;border:1px solid var(--line,#d8dfe9);border-radius:6px;background:#fff}
+.post-file-review dt{font-weight:700}.post-file-review dd{margin:3px 0;line-height:1.45}
+@media(min-width:720px){.post-file-review dl{grid-template-columns:repeat(3,minmax(0,1fr))}}

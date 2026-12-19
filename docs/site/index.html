@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>AUDIO · 有聲小說製作平台</title>
-<link rel="stylesheet" href="./style.css?v=20261219-post-evidence">
+<link rel="stylesheet" href="./style.css?v=20261219-output-review">
 </head>
 <body>
 <div class="layout">
@@ -52,7 +52,7 @@
 <button id="batch-resume" class="secondary">恢復選取</button>
 <button id="batch-complete" class="secondary">標記完成</button>
 <button id="batch-delete" class="secondary">刪除選取</button>
-<button id="batch-export" class="secondary">批次下載選取作品</button>
+<button id="batch-export" class="secondary">批次申請雲端匯出 ZIP</button>
 <button id="batch-cover-btn" class="secondary">批次封面資訊</button>
 <button id="gui-batch-add" class="secondary" type="button">批量加入網址</button>
 <button id="gui-requeue" class="secondary" type="button">重新排程</button>
@@ -66,7 +66,7 @@
 <p class="muted" id="selected-task-status" aria-live="polite">請先從佇列勾選一本小說。</p>
 </section>
 <div class="gui-tabs queue-view-tabs" aria-label="雲端佇列分頁"><button type="button" id="gui-queue-pending-tab" class="secondary" aria-pressed="true">進行中／尚未完成</button><button type="button" id="gui-queue-completed-tab" class="secondary" aria-pressed="false">已完成（Success）</button></div><div id="gui-pending-pane"><div id="queue-table-wrap" class="table-wrap"><table><colgroup><col class="q-position"><col class="q-book"><col class="q-chapter"><col class="q-duplicate"><col class="q-status"><col class="q-verified"><col class="q-hf"><col class="q-youtube"><col class="q-run"><col class="q-actions"></colgroup><thead><tr><th>順位</th><th>小說</th><th>章節</th><th>重複章節</th><th>狀態</th><th>GitHub 查證</th><th>HF</th><th>YouTube</th><th>Run</th><th>操作</th></tr></thead><tbody id="queue-body"><tr><td colspan="10" class="empty">連線後載入佇列</td></tr></tbody></table></div></div>
-<div id="gui-completed-pane" class="hidden"><div class="section-head"><h2>已完成作品</h2><div class="inline-actions"><button id="batch-export-completed" class="secondary">下載勾選成品</button>
+<div id="gui-completed-pane" class="hidden"><div class="section-head"><h2>已完成作品</h2><div class="inline-actions"><button id="batch-export-completed" class="secondary">申請匯出勾選作品 ZIP</button>
 <button id="batch-cover-completed" class="secondary">批次封面資訊</button><button id="batch-restore" class="secondary">將勾選作品移回待製作</button></div></div><div id="completed-table-wrap" class="table-wrap"><table><colgroup><col class="q-position"><col class="q-book"><col class="q-chapter"><col class="q-duplicate"><col class="q-status"><col class="q-verified"><col class="q-hf"><col class="q-youtube"><col class="q-run"><col class="q-actions"></colgroup><thead><tr><th>順位</th><th>小說</th><th>章節</th><th>重複章節</th><th>狀態</th><th>GitHub 查證</th><th>HF</th><th>YouTube</th><th>Run</th><th>操作</th></tr></thead><tbody id="completed-list"><tr><td colspan="10" class="empty">尚無資料</td></tr></tbody></table></div></div>
 </section>
 <section id="create" class="tab">
@@ -209,6 +209,16 @@
 <h3 id="post-evidence-title">重做前先核對</h3>
 <div aria-live="polite"><p id="post-evidence-summary">正在核對這個後製 Run 的附件清單…</p>
 <p id="post-evidence-next" class="muted">附件名稱不是章節或影片驗收結果。</p></div>
+<div class="post-file-review" aria-labelledby="post-file-review-title">
+<h4 id="post-file-review-title" tabindex="-1">影片與字幕｜檔案查核</h4>
+<p class="muted">這裡只讀附件清單，不會送製作或匯出。工作機片段、字幕與合併檢查資料不等於整部 MP4。</p>
+<dl id="post-file-review-rows" aria-live="polite">
+<div><dt>整部影片 MP4</dt><dd id="post-file-mp4">尚未核對檔案。</dd></div>
+<div><dt>字幕與合併紀錄</dt><dd id="post-file-srt">尚未核對檔案。</dd></div>
+<div><dt>工作機影音片段</dt><dd id="post-file-worker">尚未核對檔案。</dd></div>
+</dl>
+<p id="post-file-review-next" class="muted"></p>
+</div>
 <button type="button" class="secondary" id="post-evidence-open">展開逐部核對</button>
 </section>
 <details id="audio-part-inspection" class="audio-part-inspection">
@@ -348,5 +358,5 @@
 <footer>資料由 GitHub API 即時讀取；GitHub Pages 不會在瀏覽器執行 Python、TTS 或影片轉檔。</footer>
 </main>
 </div>
-<script src="./app.js?v=20261219-review-stage" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./production-guide.js?v=20261219-recovery-window" defer></script><script src="./bridge.js?v=20261219-output-range" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
+<script src="./app.js?v=20261219-output-review" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261219-output-review" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
 </body></html>

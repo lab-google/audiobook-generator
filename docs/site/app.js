@@ -156,7 +156,7 @@ function buildTaskRow(task,index){
  col([["TXT",task.scrape_run_id],["封面",task.cover_run_id],["後製",task.processing_run_id||task.run_id]].filter(x=>x[1]).map(x=>x.join(" ")).join(" / ")||"—");
  const controls=col(""),div=document.createElement("div");div.className="actions";controls.append(div);
  div.append(makeBtn("進度",showProgress,task.task_id,false,false));
- div.append(makeBtn("成品下載",window.exportArtifacts,task.task_id));
+ div.append(makeBtn("申請匯出 ZIP",window.exportArtifacts,task.task_id));
  if(["queued","paused","waiting_review","preparing_assets","needs_attention"].includes(task.status))div.append(makeBtn("手動封面",window.openManualCover,task.task_id));
  if(live(task))div.append(makeBtn("取消本次 Run",window.cancelRunningTask,task.task_id));
  if(task.scrape_run_id&&task.stages?.scrape?.status==="completed")div.append(makeBtn("文字清理／關鍵字審核",id=>window.openReview(id,"text"),task.task_id));
@@ -255,7 +255,7 @@ let guiVerification=new Map();
  checkbox.setAttribute("aria-label","選取已完成 "+(t.book_title||"小說"));
  checkbox.addEventListener("change",()=>{if(checkbox.checked){selectedCompleted.add(t.task_id);selectedPending.clear();}else selectedCompleted.delete(t.task_id);updateBatchStatus();});
  row.addEventListener("click",e=>{if(e.target.closest("button,input,a"))return;selectedPending.clear();if(!e.ctrlKey&&!e.metaKey)selectedCompleted.clear();if((e.ctrlKey||e.metaKey)&&selectedCompleted.has(t.task_id))selectedCompleted.delete(t.task_id);else selectedCompleted.add(t.task_id);updateBatchStatus();});row.addEventListener("dblclick",e=>{if(!e.target.closest("button,input,a"))showProgress(t.task_id);});
- const pos=col("");pos.append(checkbox,document.createTextNode(" "+(t.position??index+1)));col(t.book_title||"未知小說");col((t.start_chapter||1)+"–"+(t.end_chapter||"全部"));col(t.duplicate_chapter_count??"—");const status=col(statusName(t.status));const stamp=document.createElement("small");stamp.textContent=dateLabel(t.completed_at||t.updated_at);status.append(stamp);const verified=col("—");verified.dataset.guiVerify=t.task_id;col((t.hf_progress?.completed??0)+"/"+(t.hf_progress?.total??0));col((t.youtube_progress?.completed??0)+"/"+(t.youtube_progress?.total??0));col([["TXT",t.scrape_run_id],["封面",t.cover_run_id],["後製",t.processing_run_id||t.run_id]].filter(x=>x[1]).map(x=>x.join(" ")).join(" / ")||"—");const actions=document.createElement("div");actions.className="actions";actions.append(makeBtn("成品下載",window.exportArtifacts,t.task_id),makeBtn("移回佇列",window.restoreCompleted,t.task_id));col("").append(actions);list.append(row);});
+ const pos=col("");pos.append(checkbox,document.createTextNode(" "+(t.position??index+1)));col(t.book_title||"未知小說");col((t.start_chapter||1)+"–"+(t.end_chapter||"全部"));col(t.duplicate_chapter_count??"—");const status=col(statusName(t.status));const stamp=document.createElement("small");stamp.textContent=dateLabel(t.completed_at||t.updated_at);status.append(stamp);const verified=col("—");verified.dataset.guiVerify=t.task_id;col((t.hf_progress?.completed??0)+"/"+(t.hf_progress?.total??0));col((t.youtube_progress?.completed??0)+"/"+(t.youtube_progress?.total??0));col([["TXT",t.scrape_run_id],["封面",t.cover_run_id],["後製",t.processing_run_id||t.run_id]].filter(x=>x[1]).map(x=>x.join(" ")).join(" / ")||"—");const actions=document.createElement("div");actions.className="actions";actions.append(makeBtn("查看影片與字幕",openOutputReview,t.task_id),makeBtn("申請匯出 ZIP",window.exportArtifacts,t.task_id),makeBtn("移回佇列",window.restoreCompleted,t.task_id));col("").append(actions);list.append(row);});
  window.audioProductionGuide?.syncTasks();
  renderGuiVerification();updateBatchStatus();
 }
@@ -314,7 +314,47 @@ async function syncOverviewQueue(){
   return false;
  }finally{overviewPollInFlight=false;}
 }
-function showPostArtifacts(state,result=null){
+// The producer puts chapter inputs in worker artifacts and merged subtitles
+// plus verification sidecars in merge artifacts; final MP4s are not in either.
+function reviewOutputFiles(state,result,runId){
+ const fallback={
+  "no-run":["這筆作品沒有已確認的後製 Run，無法判定。","歷史 Run 只供參考，不能代替已確認的後製紀錄。先由進度核對，不要因為這裡無資料就重做。"],
+  loading:["正在讀取後製 Run 的附件清單…","讀取完成前不判定檔案是否缺少。"],
+  unavailable:["暫時查不到附件清單。","這不表示檔案不存在。請先重試讀取或由已有存取權的人查原執行；不要直接重做。"]
+ }[state];
+ let mp4,srt,workers,advice;
+ if(fallback){[mp4,advice]=fallback;srt=workers=mp4;}
+ else{
+  const raw=result.artifacts;
+  const complete=Number.isSafeInteger(result.total_count)&&result.total_count>=0&&result.total_count===raw.length;
+  const relevant=name=>name==="final-merge"||/^merge-result-\d+$/.test(name)?"srt":
+   (/^(?:mp4|video)-worker-\d+$/.test(name)?"workers":"");
+  const id=v=>(typeof v==="string"||typeof v==="number")&&
+   /^[1-9]\d{0,15}$/.test(String(v))&&Number.isSafeInteger(Number(v))?String(v):"";
+  const counts=new Map();
+  for(const artifact of raw){const value=id(artifact?.id);if(value)counts.set(value,(counts.get(value)||0)+1);}
+  const names=new Map();
+  for(const artifact of raw){const name=artifact?.name;if(typeof name==="string")names.set(name,(names.get(name)||0)+1);}
+  function describe(kind){
+   const items=raw.filter(item=>typeof item?.name==="string"&&relevant(item.name)===kind);
+   const current=items.filter(x=>x.expired===false);
+   const refs=current.filter(x=>counts.get(id(x.id))===1&&names.get(x.name)===1&&runId&&id(x.workflow_run?.id)===runId&&
+     typeof x.digest==="string"&&/^sha256:[0-9a-f]{64}$/i.test(x.digest));
+   const expired=items.filter(x=>x.expired===true).length;
+   if(!current.length&&!expired)return complete?"清單未列出可用附件，不能判定不存在。":"本頁未列出；清單可能不完整。";
+   return (current.length?`列出 ${current.length} 個尚未過期的附件項目。${refs.length?`其中 ${refs.length} 個有符合此 Run 的附件 ID 與 SHA-256；檔案內容未核對。`:"僅有清單，未確認附件 ID、來源及 SHA-256。"}`:"沒有列出尚未過期的附件。")+
+    (expired?` 另有 ${expired} 個已過期。`:"")+(!complete?" 清單可能不完整。":"");
+  }
+  mp4="此清單不能驗證整部 MP4；它與分章影音、字幕或合併檢查資料不同。";
+  srt=describe("srt");workers=describe("workers");
+  advice="要沿用舊成品，先用已取回的整部 MP4 和相對應的 SRT 試播、核對章節。申請匯出 ZIP 只能收集仍保留的原始附件，不會補齊影片或重做。";
+ }
+ for(const [key,value] of [["post-file-mp4",mp4],["post-file-srt",srt],["post-file-worker",workers],["post-file-review-next",advice]]){
+  const node=$(key);if(node&&node.textContent!==value)text(node,value);
+ }
+}
+function showPostArtifacts(state,result=null,runId=""){
+ reviewOutputFiles(state,result,runId);
  const summary=$("post-evidence-summary"),next=$("post-evidence-next"),open=$("post-evidence-open");
  if(!summary||!next||!open)return;
  let status="",guidance="";
@@ -384,7 +424,7 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
    try{
     const res=await request("/actions/runs/"+encodeURIComponent(runId)+"/artifacts?per_page=100");
     if(!active())return;
-    if(String(runId)===exactRun)showPostArtifacts(Array.isArray(res.artifacts)?"listed":"unavailable",res);
+    if(String(runId)===exactRun)showPostArtifacts(Array.isArray(res.artifacts)?"listed":"unavailable",res,exactRun);
     for(const item of (res.artifacts||[]).filter(x=>!x.expired)){
      const link=document.createElement("a");link.className="secondary";
      link.textContent="GitHub Artifact｜"+(item.name||"Artifact")+" · "+(item.size_in_bytes/1024/1024).toFixed(1)+" MB";
@@ -499,7 +539,9 @@ async function pollProgressNow(forceJobs=false){
   scheduleProgressPoll(generation);
  }
 }
-async function showProgress(id){
+function openOutputReview(id){return showProgress(id,"outputs");}
+window.audioOpenOutputReview=openOutputReview;
+async function showProgress(id,view){
  const t=[...queueTasks(),...(queue?.completed||[])].find(x=>x.task_id===id);
  if(!t)throw Error("找不到任務");
  progressGeneration++;progressTaskId=id;progressJobRuns=progressRunIds(t);
@@ -507,6 +549,7 @@ async function showProgress(id){
  renderProgressSummary(t);
  text($("progress-auto-status"),"工作步驟載入中；佇列將每 15 秒自動同步");
  $("progress-dialog").showModal();
+ if(view==="outputs")$("post-file-review-title")?.focus();
  const generation=progressGeneration;
  try{await renderRunJobDetails(t);}
  finally{scheduleProgressPoll(generation);}

@@ -346,10 +346,12 @@
   ensurePanel();
   document.getElementById("audio-operations-show")?.addEventListener("click",window.audioShowOperationPanel);
  });
- window.exportArtifacts=async function(taskId){
-  if(!taskId)throw Error("請先選擇小說");
-  return await send("export_artifacts",{task_ids:[taskId]},"下載小說成品");
- };
+ function requestArtifactExport(ids){
+  if(!ids.length)throw Error("請先選擇小說");
+  if(!window.confirm(`要請雲端替 ${ids.length} 本作品收集尚未過期的附件 ZIP 嗎？這不是立即下載，也不會重做影片或上傳 YouTube。`))return;
+  return send("export_artifacts",{task_ids:ids},"申請匯出 "+ids.length+" 本作品的附件 ZIP");
+ }
+ window.exportArtifacts=function(taskId){return requestArtifactExport(taskId?[taskId]:[]);};
 
  function selectedActive(){
   const books=selectedPendingTasks();
@@ -647,14 +649,8 @@
     multi("complete",{task_ids:selectedPermitted(["queued","paused","interrupted","stopped"])},"批次標記完成");}],
    ["batch-delete",()=>{if(confirm("確定刪除所有選取的待製作小說？"))
     multi("delete",{task_ids:selectedPermitted(["queued","paused","interrupted","stopped"])},"批次刪除小說");}],
-   ["batch-export",()=>{
-      const ids=selectedActive().map(t=>t.task_id);
-      multi("export_artifacts",{task_ids:ids},"批次匯出 "+ids.length+" 本小說成品");
-   }],
-   ["batch-export-completed",()=>{
-      if(!selectedCompleted.size)throw Error("請先選擇已完成小說");
-      multi("export_artifacts",{task_ids:[...selectedCompleted]},"批次匯出已完成作品");
-   }],
+   ["batch-export",()=>requestArtifactExport(selectedActive().map(t=>t.task_id))],
+   ["batch-export-completed",()=>requestArtifactExport([...selectedCompleted])],
    ["batch-restore",()=>{if(!selectedCompleted.size)throw Error("請選擇已完成小說");
     multi("restore",{task_ids:[...selectedCompleted]},"批次移回未完成");}],
   ];

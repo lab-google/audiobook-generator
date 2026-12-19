@@ -9,7 +9,7 @@
     if (t.status === "completed") {
       const yt = t.youtube_progress || {};
       const receipt = Number(yt.total)>0 ? `YouTube 佇列紀錄：${Number(yt.completed)||0}/${yt.total}。` : "沒有 YouTube 上傳計數。";
-      return ["核對成片與上傳紀錄", receipt+"佇列標為完成不代表影片已公開或已加入資訊卡。", "查看作品紀錄", "progress"];
+      return ["核對成片與上傳紀錄", receipt+"先查看影片與字幕可核對到哪一步；佇列完成不代表檔案已取回、影片已公開或已加入資訊卡。", "查看影片與字幕", "outputs"];
     }
     const recovery=recoveryWindow(t);
     if(recovery&&recovery.kind!=="manual"){
@@ -72,6 +72,7 @@
       const target=state()[3], task=selectedTask();
       if(target==="new"){switchTab("create");el("catalog-url").focus();return;}
       if(target==="choose"){el("guide-book").focus();return;}
+      if(target==="outputs"&&task){window.audioOpenOutputReview(task.task_id);return;}
       if(target==="start" && !window.confirm(`開始《${task.book_title || "這本書"}》的第二階段後製？雲端會依此作品既有設定製作影片及處理上傳。`))return;
       el({progress:"selected-task-progress",review:"gui-text-review",start:"gui-start-processing",edit:"selected-task-edit"}[target]).click();
     });
