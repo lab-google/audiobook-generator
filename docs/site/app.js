@@ -131,6 +131,7 @@ function selectedTask(){
  return id?[...queueTasks(),...(queue?.completed||[])].find(t=>t.task_id===id)||null:null;
 }
 function renderSelectedTaskStatus(){
+ window.audioProductionGuide?.syncSelection();
  const t=selectedTask(),el=$("selected-task-status");if(!el)return;
  if(!t)text(el,selectedPending.size>1?"已勾選 "+selectedPending.size+" 本；請只選一本查看完整狀態。":"請先從佇列勾選一本小說。");
  else{
@@ -195,6 +196,7 @@ let guiVerification=new Map();
  checkbox.addEventListener("change",()=>{if(checkbox.checked){selectedCompleted.add(t.task_id);selectedPending.clear();}else selectedCompleted.delete(t.task_id);updateBatchStatus();});
  row.addEventListener("click",e=>{if(e.target.closest("button,input,a"))return;selectedPending.clear();if(!e.ctrlKey&&!e.metaKey)selectedCompleted.clear();if((e.ctrlKey||e.metaKey)&&selectedCompleted.has(t.task_id))selectedCompleted.delete(t.task_id);else selectedCompleted.add(t.task_id);updateBatchStatus();});row.addEventListener("dblclick",e=>{if(!e.target.closest("button,input,a"))showProgress(t.task_id);});
  const pos=col("");pos.append(checkbox,document.createTextNode(" "+(t.position??index+1)));col(t.book_title||"未知小說");col((t.start_chapter||1)+"–"+(t.end_chapter||"全部"));col(t.duplicate_chapter_count??"—");const status=col(statusName(t.status));const stamp=document.createElement("small");stamp.textContent=dateLabel(t.completed_at||t.updated_at);status.append(stamp);const verified=col("—");verified.dataset.guiVerify=t.task_id;col((t.hf_progress?.completed??0)+"/"+(t.hf_progress?.total??0));col((t.youtube_progress?.completed??0)+"/"+(t.youtube_progress?.total??0));col([["TXT",t.scrape_run_id],["封面",t.cover_run_id],["後製",t.processing_run_id||t.run_id]].filter(x=>x[1]).map(x=>x.join(" ")).join(" / ")||"—");const actions=document.createElement("div");actions.className="actions";actions.append(makeBtn("成品下載",window.exportArtifacts,t.task_id),makeBtn("移回佇列",window.restoreCompleted,t.task_id));col("").append(actions);list.append(row);});
+ window.audioProductionGuide?.syncTasks();
  renderGuiVerification();updateBatchStatus();
 }
 async function refresh(){

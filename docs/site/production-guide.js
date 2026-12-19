@@ -1,0 +1,61 @@
+// A guided route through the same queue, review, progress and command handlers.
+// No second queue and no optimistic success: external jobs still need receipts.
+(() => {
+  const el = id => document.getElementById(id);
+  const done = () => Array.isArray(queue?.completed) ? queue.completed : [];
+  const ready = t => t.stages?.scrape?.status === "completed" && t.stages?.cover?.status === "completed";
+  function next(t, count) {
+    if (count > 1) return ["已選多本作品", "下方批次操作仍可使用；在上方選一本，可看它自己的下一步。", "選擇一本作品", "choose"];
+    if (!t) return ["從一本書開始", "有來源網址就能先預覽目錄，還不會啟動製作。", "新增一本小說", "new"];
+    if (t.status === "completed") {
+      const yt = t.youtube_progress || {};
+      const receipt = Number(yt.total)>0 ? `YouTube 佇列紀錄：${Number(yt.completed)||0}/${yt.total}。` : "沒有 YouTube 上傳計數。";
+      return ["核對成片與上傳紀錄", receipt+"佇列標為完成不代表影片已公開或已加入資訊卡。", "查看作品紀錄", "progress"];
+    }
+    const failed = Object.entries(t.stages || {}).find(([,s]) => s?.status === "failed");
+    if (failed || ["failed","needs_attention","stopped","interrupted","waiting_retry"].includes(t.status)) {
+      const name = {cover:"封面",scrape:"原稿",processing:"後製"}[failed?.[0]];
+      const reason = failed?.[1]?.failure_detail || failed?.[1]?.reason || t.reason;
+      return [name ? name+"需要處理" : "這本書需要處理", String(reason || "目前沒有詳細錯誤；請開啟進度核對最後一個 Run。"), "檢查原因與進度", "progress"];
+    }
+    if (t.status === "waiting_review" && t.workflow_phase === "preflight" && ready(t)) {
+      if (t.ad_review?.status === "approved")
+        return ["素材和文字已審核", "確認後才會送出第二階段後製；送出請求不等於影片已完成。", "確認啟動後製", "start"];
+      return ["審核朗讀文字", "原稿與封面都已備妥。先比對原文及清理後的文字，再決定是否開始後製。", "開啟文字審核", "review"];
+    }
+    if (t.status === "paused") return ["這本書已暫停", "檢查章節與設定；此步不會恢復排程。", "查看章節設定", "edit"];
+    const pending = t.status === "waiting_review" && !ready(t);
+    return [pending ? "素材尚未備妥" : statusName(t.status), pending ? "先查看原稿與封面的狀態，不要直接開始後製。" : "查看素材、後製和上傳各階段目前的紀錄。", "查看製作進度", "progress"];
+  }
+  function syncTasks() {
+    const select=el("guide-book"); if (!select) return;
+    const options=[new Option("尚未選擇作品","")];
+    for(const t of [...queueTasks(), ...done()]) options.push(new Option(`${t.book_title || "待解析"} · ${statusName(t.status)}`,t.task_id));
+    select.replaceChildren(...options);
+  }
+  function state(){return next(selectedTask(), selectedPending.size+selectedCompleted.size);}
+  function syncSelection(){
+    if(!el("guide-book")) return;
+    el("guide-book").value=selectedTask()?.task_id || "";
+    const [phase,advice,label]=state();
+    el("guide-phase").textContent=phase; el("guide-advice").textContent=advice; el("guide-next").textContent=label;
+  }
+  window.audioProductionGuide={syncTasks,syncSelection};
+  document.addEventListener("DOMContentLoaded",()=>{
+    syncTasks();syncSelection();
+    el("guide-book").addEventListener("change",()=>{
+      const id=el("guide-book").value;
+      const completed=done().some(t=>t.task_id===id);
+      selectedPending.clear();selectedCompleted.clear();
+      if(id)(completed?selectedCompleted:selectedPending).add(id);
+      setQueueView(completed?"completed":"pending");
+    });
+    el("guide-next").addEventListener("click",()=>{
+      const target=state()[3], task=selectedTask();
+      if(target==="new"){switchTab("create");el("catalog-url").focus();return;}
+      if(target==="choose"){el("guide-book").focus();return;}
+      if(target==="start" && !window.confirm(`開始《${task.book_title || "這本書"}》的第二階段後製？雲端會依此作品既有設定製作影片及處理上傳。`))return;
+      el({progress:"selected-task-progress",review:"gui-text-review",start:"gui-start-processing",edit:"selected-task-edit"}[target]).click();
+    });
+  });
+})();

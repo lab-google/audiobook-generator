@@ -172,3 +172,15 @@
 
 /* Failed/pending cover stages have no content: do not render a giant blank report panel. */
 .gui-cover-info pre.is-unavailable{min-height:0;max-height:none;padding:13px 15px;line-height:1.7;border-radius:10px;}
+
+/* A focused production path without taking tools away from power users. */
+#production-guide{margin:0 0 1.25rem;padding:clamp(1rem,2vw,1.5rem);border:1px solid #bbd5db;border-radius:16px;background:#f4faf9;color:#173b41}
+#production-guide .guide-heading,#production-guide .guide-step{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+#production-guide .guide-kicker{font-size:.78rem;font-weight:700;letter-spacing:.13em;color:#356b64;margin:0 0 .25rem}
+#production-guide h2{margin:0}#production-guide label{min-width:0;max-width:100%;font-size:.82rem}
+#guide-book{display:block;max-width:100%;width:clamp(13rem,23vw,21rem);font:inherit;padding:.5rem}
+#production-guide .guide-step{margin-top:1rem;padding:1rem;border:1px solid #d3e3df;border-radius:10px;background:white;overflow-wrap:anywhere}
+#guide-advice{margin:.35rem 0 0;line-height:1.5}#guide-next{flex:none;min-height:44px}
+#production-guide details{font-size:.88rem;margin-top:.7rem}#production-guide summary{cursor:pointer;color:#315950}
+#production-guide li{margin:.3rem 0}#production-guide a{text-decoration:underline}
+@media(max-width:680px){#production-guide .guide-heading,#production-guide .guide-step{align-items:stretch;flex-direction:column}#guide-book,#guide-next{width:100%}}
