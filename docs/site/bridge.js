@@ -53,7 +53,7 @@
   panel.className="audio-operation-panel hidden";
   panel.innerHTML='<div class="section-head"><h3>雲端操作狀態</h3>'+
     '<button class="secondary" type="button" id="audio-operation-hide">收合</button></div>'+
-    '<p class="muted">所有指令都在本頁確認；雲端工作機按排程處理，請以狀態結果為準。</p>'+
+    '<p class="muted">收到操作指令、GitHub 開始製作、影片或 ZIP 可用，是不同的狀態。排程可能延遲；指令還在等待時不需要重送。</p>'+
     '<div id="audio-operation-list" aria-live="polite"></div>'+
     '<button type="button" class="secondary" id="audio-operation-refresh">更新操作狀態</button>';
   const anchor=document.querySelector(".topbar");
@@ -216,9 +216,27 @@
   if(row.status!=="completed")return;
   const link=document.createElement("a");
   if(row.op==="export_artifacts"){
-   link.href="https://github.com/"+REPO+"/actions/workflows/audio-export-artifacts.yml";
-   link.textContent="已打包為 GitHub Artifact；在 GitHub 下載（不轉存 SU）";
    awaitingExports.delete(row.request_id);
+   const receiptId=Number(row.id);
+   const valid=Number.isSafeInteger(receiptId)&&receiptId>0&&Number.isSafeInteger(1000000000+receiptId);
+   const title="【AUDIO 成品匯出】issue-"+(1000000000+receiptId);
+   // Correlate the same request only, from the Action list already read by this page.
+   // A successful command isn't an artifact, nor is someone else's latest Run.
+   const matches=valid?latestRuns.filter(r=>r.event==="workflow_dispatch"&&r.head_branch==="main"&&
+     r.path===".github/workflows/audio-export-artifacts.yml"&&r.display_title===title&&
+     Number.isSafeInteger(Number(r.id))&&Number(r.id)>0):[];
+   const run=matches.length===1?matches[0]:null;
+   if(!run){
+    const pending=document.createElement("small");
+    pending.textContent="匯出請求已送出；尚未確認該次執行及 ZIP。可按「立即同步」後再查看操作狀態。";
+    container.append(pending);return;
+   }
+   const stage=document.createElement("small");
+   stage.textContent=run.conclusion==="success"?"這次匯出 Run 已成功；是否仍可下載，請核對產物。":
+    run.status==="completed"?"這次匯出 Run 未成功；未確認可下載。":
+    run.status==="in_progress"?"這次匯出 Run 正在打包；ZIP 尚未確認。":"GitHub 已建立這次匯出 Run，尚未完成。";
+   stage.textContent="Run #"+Number(run.id)+"｜"+stage.textContent;
+   container.append(stage);return;
   }else if(row.op==="fetch_artifact"||row.op==="fetch_logs"){
    link.href="https://github.com/"+REPO+"/actions";
    link.textContent="原始 Artifact／日誌保留在 GitHub，不會複製到 SU";
@@ -232,11 +250,17 @@
   for(const row of visible){
    const el=document.createElement("div");el.className="audio-operation-item";
    const label=document.createElement("strong");
-   label.textContent=(outstanding.get(row.request_id)?.label||row.op)+" · "+({
-    pending:"等待處理",processing:"執行中",completed:"已完成",failed:"執行失敗"
-   }[row.status]||row.status);
+   const opLabel=outstanding.get(row.request_id)?.label||
+    ({review:"審核／後製指令",export_artifacts:"匯出成品",enqueue:"新增小說",batch_add:"批次新增小說",dispatch:"調度檢查"}[row.op]||row.op);
+   label.textContent=opLabel+" · "+({
+    pending:"指令已收件，等待排程",processing:"工作機正在處理指令",completed:"指令處理完成",failed:"指令處理失敗"
+   }[row.status]||"指令狀態未確認");
    const details=document.createElement("small");
-   details.textContent=(row.error?"錯誤："+row.error:row.result||"已送出，請在本頁查看執行狀態");
+   const submittedAt=Date.parse(row.created_at)>0?"收件時間 "+dateLabel(row.created_at)+"。":"";
+   const next=({pending:"這不是影片已開始製作；請等待工作機領取。",
+    processing:"這是指令處理狀態；影片是否開始，以作品的後製 Run 為準。",
+    completed:"這不代表影片已完成、上傳或已有資訊卡。",failed:"未確認後續製作或匯出。"}[row.status]||"");
+   details.textContent=submittedAt+(row.error?"錯誤："+row.error+"。":row.result?row.result+"。":"")+next;
    el.append(label,details);list.append(el);
    if(row.status==="completed")void appendAssetActions(row,el);
   }
@@ -266,7 +290,7 @@
      outstanding.delete(id);
      window.dispatchEvent(new CustomEvent("audio-operation-result",{detail:{id,op:info.op,data:info.data,state}}));
      if(state.status==="completed"){
-      notice(info.label+"：後端已完成");
+      notice(info.label+"：指令處理完成，請核對該項作業的實際結果。");
       if(info.updateQueue){try{const next=await readQueue();queue=next.data;queueSha=next.sha;renderQueue();}catch{}}
      }else notice(info.label+"：執行失敗（"+(state.error||"請查看操作狀態")+"）","error");
     }
@@ -282,7 +306,7 @@
   async function check(){
    if(watcher!==pendingWatcher)return;
    if(polls++>=120){
-    if(awaitingExports.size)notice("匯出仍未取得完整 ZIP；請在操作狀態重新整理或檢查匯出 Run。","error");
+    if(awaitingExports.size)notice("匯出指令仍在等待確認；未驗證 ZIP。請更新操作狀態，不用重送。","error");
     awaitingExports.clear();return;
    }
    if(!document.hidden)await syncOperations();
@@ -301,8 +325,8 @@
    if(op==="export_artifacts")awaitingExports.add(id);
    ensurePanel();
    document.getElementById("audio-operation-panel").classList.remove("hidden");
-   notice("已送出「"+label+"」，請留在 AUDIO 查看執行結果；不需開啟 GitHub。");
-   renderOperations([{request_id:id,op,status:"pending",result:"已送出，等待 GitHub Actions 排程處理"}]);
+   notice("「"+label+"」指令已收件，等待排程；這不是製作或匯出已開始。");
+   renderOperations([{request_id:id,op,status:"pending",created_at:response.request.created_at}]);
    watchQueueUpdate();
    return id;
   }catch(error){notice("無法送出「"+label+"」："+error.message,"error");return null;}

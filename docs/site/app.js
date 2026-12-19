@@ -311,6 +311,18 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
  }
 }
 
+function postProductionReceipt(t){
+ const id=Number(t.processing_run_id);
+ if(!Number.isSafeInteger(id)||id<=0)
+  return "後製 Run：尚未確認；原稿或封面的 Run 不代表影片已開始。";
+ const run=latestRuns.find(r=>Number(r.id)===id&&r.event==="workflow_dispatch"&&r.head_branch==="main"&&
+  r.path===".github/workflows/audiobook.yml");
+ if(!run)return "後製 Run #"+id+"：作品已記錄，GitHub 的執行狀態尚未同步。";
+ const status=run.status==="completed"
+  ?(run.conclusion==="success"?"成功結束（不代表已上傳）":"已結束，未成功")
+  :({queued:"等待執行",in_progress:"執行中",waiting:"等待執行"}[run.status]||"執行階段尚未確認");
+ return "後製 Run #"+id+"：GitHub 回報"+status+"。";
+}
 function renderProgressSummary(t){
  const detail=[
   "書名："+(t.book_title||"待解析"),
@@ -320,7 +332,7 @@ function renderProgressSummary(t){
   "TXT："+stageBadge(t,"scrape")+"｜封面："+stageBadge(t,"cover")+"｜影片："+stageBadge(t,"processing")+"｜上傳："+stageBadge(t,"publication"),
   "HF進度："+(t.hf_progress?.completed||0)+"/"+(t.hf_progress?.total||0),
   "YouTube進度："+(t.youtube_progress?.completed||0)+"/"+(t.youtube_progress?.total||0),
-  "執行 Run："+(t.run_id||"尚未建立"),
+  postProductionReceipt(t),
   "工作 ID："+t.task_id,
   "異常或原因："+(t.reason||"無"),
   ...(t.stages?.cover?.status==="failed"?["封面失敗明細："+(t.stages.cover.failure_detail||t.stages.cover.reason||"請查看封面 Run 日誌")]:[])
