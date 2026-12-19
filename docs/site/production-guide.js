@@ -3,7 +3,6 @@
 (() => {
   const el = id => document.getElementById(id);
   const done = () => Array.isArray(queue?.completed) ? queue.completed : [];
-  const ready = t => t.stages?.scrape?.status === "completed" && t.stages?.cover?.status === "completed";
   function next(t, count) {
     if (count > 1) return ["已選多本作品", "下方批次操作仍可使用；在上方選一本，可看它自己的下一步。", "選擇一本作品", "choose"];
     if (!t) return ["從一本書開始", "有來源網址就能先預覽目錄，還不會啟動製作。", "新增一本小說", "new"];
@@ -18,14 +17,15 @@
       const reason = failed?.[1]?.failure_detail || failed?.[1]?.reason || t.reason;
       return [name ? name+"需要處理" : "這本書需要處理", String(reason || "目前沒有詳細錯誤；請開啟進度核對最後一個 Run。"), "檢查原因與進度", "progress"];
     }
-    if (t.status === "waiting_review" && t.workflow_phase === "preflight" && ready(t)) {
-      if (t.ad_review?.status === "approved")
-        return ["素材和文字已審核", "確認後才會送出第二階段後製；送出請求不等於影片已完成。", "確認啟動後製", "start"];
-      return ["審核朗讀文字", "原稿與封面都已備妥。先比對原文及清理後的文字，再決定是否開始後製。", "開啟文字審核", "review"];
+    if (t.status === "waiting_review" && t.workflow_phase === "preflight") {
+      const check=productionPreflight(t);
+      if(check.state==="materials")return ["素材尚未備妥",check.detail,"查看製作進度","progress"];
+      if(check.state==="stale")return ["審核版本需要更新",check.detail,"重新核對文字審核","review"];
+      if(check.state==="unchecked")return ["朗讀文字尚未審核",check.detail,"開啟文字審核","review"];
+      return ["素材和文字已審核",check.detail,"確認啟動後製","start"];
     }
     if (t.status === "paused") return ["這本書已暫停", "檢查章節與設定；此步不會恢復排程。", "查看章節設定", "edit"];
-    const pending = t.status === "waiting_review" && !ready(t);
-    return [pending ? "素材尚未備妥" : statusName(t.status), pending ? "先查看原稿與封面的狀態，不要直接開始後製。" : "查看素材、後製和上傳各階段目前的紀錄。", "查看製作進度", "progress"];
+    return [statusName(t.status), "查看素材、後製和上傳各階段目前的紀錄。", "查看製作進度", "progress"];
   }
   function syncTasks() {
     const select=el("guide-book"); if (!select) return;
@@ -42,6 +42,11 @@
     el("guide-book").value=selectedTask()?.task_id || "";
     const [phase,advice,label]=state();
     el("guide-phase").textContent=phase; el("guide-advice").textContent=advice; el("guide-next").textContent=label;
+    const t=selectedTask(), failed=t&&["needs_attention","failed","stopped","interrupted","waiting_retry"].includes(t.status);
+    const diagnose=failed&&t.workflow_phase==="processing"&&t.stages?.scrape?.status==="completed"&&
+     Number.isSafeInteger(Number(t.scrape_run_id))&&Number(t.scrape_run_id)>0;
+    el("guide-check-text").hidden=!diagnose;
+    if(diagnose)el("guide-advice").textContent=advice.replace(/[。！？]+$/u,"")+"。如果執行紀錄指出清理後文字不足，先比對原稿與清理預覽；不要不改文字就重跑。";
   }
   window.audioProductionGuide={syncTasks,syncSelection};
   document.addEventListener("DOMContentLoaded",()=>{
@@ -52,6 +57,12 @@
       selectedPending.clear();selectedCompleted.clear();
       if(id)(completed?selectedCompleted:selectedPending).add(id);
       setQueueView(completed?"completed":"pending");
+    });
+    el("guide-check-text").addEventListener("click",()=>{
+      const t=selectedTask();
+      if(!t||el("guide-check-text").hidden)return;
+      window.openReview(t.task_id,"text");
+      el("gui-text-raw-tab").click();
     });
     el("guide-next").addEventListener("click",()=>{
       const target=state()[3], task=selectedTask();

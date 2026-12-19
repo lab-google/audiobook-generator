@@ -15,13 +15,13 @@ def fixture():
     def book(key, name, status, **extra):
         return dict(task_id=key, book_title=name, status=status, start_chapter=1, end_chapter=2,
                     catalog_url="https://czbooks.net/n/guide-original", **extra)
-    good = {"cover":{"status":"completed"}, "scrape":{"status":"completed"}}
+    good = {"cover":{"status":"completed","run_id":104}, "scrape":{"status":"completed","run_id":103}}
     return {"schema_version":3, "revision":1, "queue":[
         book("blocked","鐘匠的燈籠","needs_attention",stages={"processing":{"status":"failed","failure_detail":CAUSE}}),
         book("draft","小鎮的早晨","paused"),
         book("missing","尚未備妥","waiting_review",workflow_phase="preflight",stages={"scrape":{"status":"completed"}}),
-        book("ready","已審核原創範例","waiting_review",workflow_phase="preflight",stages=good,ad_review={"status":"approved"}),
-        book("review","尚待審稿","waiting_review",workflow_phase="preflight",stages=good,ad_review={"status":"pending"})],
+        book("ready","已審核原創範例","waiting_review",workflow_phase="preflight",stages=good,scrape_run_id=103,cover_run_id=104,ad_review={"status":"approved","scrape_run_id":103,"cover_run_id":104,"raw_fingerprint":"a"*64}),
+        book("review","尚待審稿","waiting_review",workflow_phase="preflight",stages=good,scrape_run_id=103,cover_run_id=104,ad_review={"status":"pending"})],
         "completed":[book("closed","已結束範例","completed",youtube_progress={"completed":0,"total":1})]}
 
 class Quiet(SimpleHTTPRequestHandler):

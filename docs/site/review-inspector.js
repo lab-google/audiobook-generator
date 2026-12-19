@@ -115,6 +115,25 @@
   const title=lineBreak>=0?raw.slice(0,lineBreak):raw,body=lineBreak>=0?raw.slice(lineBreak+1):"";
   let clean=AudioCleaner.chunkText(AudioCleaner.cleanTextContent(body,title,bookTitle,patterns()));
   text($("review-clean"),clean);
+  const check=$("review-clean-preflight");
+  const sampled=report?.preview_sampled===true||report?.preview_kind==="github_artifact_index"||
+    raw.endsWith("[後續全文保留於 GitHub Artifact]");
+  let message="未檢查：尚無本章原稿。";
+  if(index&&typeof raw==="string"&&raw.trim()){
+   if(sampled)message="未檢查完整章節：目前只有抽樣／可能截斷的預覽，不能用來判斷長度是否足夠。";
+   else{
+    const measured=AudioCleaner.checkCleanLength(clean);
+    // An uploaded JSON can omit sampling markers; even a report fingerprint is
+    // not proof that the bytes displayed here are the entire chapter.
+    const scope="未確認本章全文。";
+    message=scope+(measured.result==="too-short"?"目前載入的清理預覽只剩 "+measured.characters+
+      " 個非空白字元；若這是全文，就低於一般門檻 20。請核對原稿與刪除規則，勿直接重跑。":
+     measured.result==="empty"?"這份清理預覽沒有可朗讀文字。請核對原稿與刪除規則，勿直接重跑。":
+     measured.result==="short-note"?"若這是全文，清理預覽可能適用短公告例外；仍須正式檢查。":
+     "這份清理預覽有 "+measured.characters+" 個非空白字元；僅顯示目前字數，不代表已通過製作檢查。");
+   }
+  }
+  text(check,message);
   // Match gui_components/review.py: count Unicode characters, not non-whitespace.
   // Python uses len(raw_text.strip()) and len(clean_text.replace("\n", "").strip()).
   const original=Array.from(raw.trim()).length;

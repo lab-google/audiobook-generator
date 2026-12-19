@@ -135,7 +135,18 @@
   }
   return paragraphs.join("\n\n");
  }
- const api={normalize,normalizePatterns,removeLiteralPatterns,cleanTextContent,chunkText,
+ // Match the LENGTH branch of the server's validate_text(clean=True).
+ // This is only for the selected local preview, never an overall production verdict.
+ function checkCleanLength(value) {
+  const whitespace=/[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/gu;
+  const pythonStrip=v=>v.replace(/^[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/gu,"");
+  const text=String(value??""), characters=Array.from(text.replace(whitespace,"")).length;
+  const lines=text.split(/\r\n|[\n\r\v\f\u001c-\u001e\u0085\u2028\u2029]/u).map(pythonStrip).filter(Boolean);
+  const shortNote=characters<20&&/上架感言|完[結结]感言|作者[的]?([話话]|有[話话]說)|請假|请假|停更公告/u.test(lines[0]||"")&&
+    Array.from(pythonStrip(lines.slice(1).join(""))).length>=6;
+  return {characters,result:!lines.length?"empty":characters>=20?"length-ok":shortNote?"short-note":"too-short"};
+ }
+ const api={normalize,normalizePatterns,removeLiteralPatterns,cleanTextContent,chunkText,checkCleanLength,
   comparison,isRepeatedHeading,sequenceRatio};
  root.AudioCleaner=api;
  if(typeof module!=="undefined"&&module.exports)module.exports=api;

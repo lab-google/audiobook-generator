@@ -311,6 +311,23 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
  }
 }
 
+function productionPreflight(task) {
+ const positive=v=>Number.isSafeInteger(Number(v))&&Number(v)>0;
+ const current=(stage,id)=>task.stages?.[stage]?.status==="completed"&&positive(id)&&
+  (!task.stages[stage].run_id||Number(task.stages[stage].run_id)===Number(id));
+ const missing=[];
+ if(!current("scrape",task.scrape_run_id))missing.push("章節原稿");
+ if(!current("cover",task.cover_run_id))missing.push("封面");
+ if(missing.length)return {state:"materials",detail:"尚未確認 "+missing.join("、")+" 的目前版本。先查看製作進度。"};
+ const review=task.ad_review||{};
+ if(review.status!=="approved")return {state:"unchecked",detail:"原稿與封面已有製作紀錄；先核對本次朗讀文字與清理規則。"};
+ const changed=[];
+ if(review.scrape_run_id!==task.scrape_run_id)changed.push("章節原稿");
+ if(review.cover_run_id!==task.cover_run_id)changed.push("封面");
+ if(!/^[0-9a-f]{64}$/.test(String(review.raw_fingerprint||"")))changed.push("原稿指紋");
+ if(changed.length)return {state:"stale",detail:"目前 "+changed.join("、")+" 與已核准的審核版本不符。請重新核對，勿直接送出後製。"};
+ return {state:"ready",detail:"本次原稿、封面與已有審核紀錄一致，可送出後製請求；不代表全章、影片或 YouTube 已驗證。"};
+}
 function postProductionReceipt(t){
  const id=Number(t.processing_run_id);
  if(!Number.isSafeInteger(id)||id<=0)
@@ -950,7 +967,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  bind("selected-task-progress","click",()=>showProgress(requireOne().task_id));
  bind("gui-cover-review","click",()=>window.openReview(requireOne().task_id,"cover"));
  bind("gui-text-review","click",()=>window.openReview(requireOne().task_id,"text"));
- bind("gui-start-processing","click",async()=>{const t=requireOne();if(t.stages?.scrape?.status!=="completed"||t.stages?.cover?.status!=="completed")throw Error("TXT 或封面尚未完成，請先重新排程或補齊封面");if(t.ad_review?.status!=="approved"){window.openReview(t.task_id,"text");return;}if(t.status!=="waiting_review"||t.workflow_phase!=="preflight")throw Error("目前任務狀態無法開始第二階段後製");return window.audioIssueAction("review",{task_id:t.task_id,start_only:true},"開始第二階段後製");});
+ bind("gui-start-processing","click",async()=>{const t=requireOne();if(t.status!=="waiting_review"||t.workflow_phase!=="preflight")throw Error("目前任務狀態無法開始第二階段後製");const check=productionPreflight(t);if(check.state==="materials")throw Error(check.detail);if(check.state!=="ready"){window.openReview(t.task_id,"text");return;}return window.audioIssueAction("review",{task_id:t.task_id,start_only:true},"開始第二階段後製");});
  bind("gui-requeue","click",()=>{const t=requireOne();if(live(t))throw Error("請先取消正在執行的 Run");if(t.status==="completed")throw Error("請先將已完成作品移回佇列");return window.requeueTask(t.task_id);});
  bind("gui-cancel-run","click",()=>window.cancelRunningTask(requireOne().task_id));
  bind("gui-batch-add","click",()=>{switchTab("create");$("batch-urls").scrollIntoView({block:"center"});$("batch-urls").focus();});
