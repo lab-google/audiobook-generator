@@ -91,7 +91,15 @@ function active(task){return ["dispatching","preparing_assets","waiting_review",
 function live(task){return ["dispatching","preparing_assets","processing","running","canceling"].includes(task.status)||Boolean(task.run_id&&!task.run_conclusion&&!["paused","interrupted","stopped","completed","waiting_review","waiting_retry","needs_attention"].includes(task.status));}
 function statusName(s){return({queued:"排隊中",paused:"已暫停",preparing_assets:"TXT / 封面製作中",waiting_review:"等待審核",processing:"影片製作中",running:"執行中",dispatching:"調度中",waiting_retry:"等待重試",needs_attention:"需要處理",completed:"已完成",interrupted:"已中斷",stopped:"已停止",canceling:"取消中"})[s]||s||"未知";}
 function statusClass(s){return s==="completed"?"done":["waiting_review","needs_attention"].includes(s)?"review":["stopped","interrupted"].includes(s)?"error":live({status:s})?"running":"";}
-function stageBadge(task,name){const s=task.stages?.[name]?.status||"pending";return({completed:"✓",running:"進行中",dispatching:"啟動中",failed:"失敗",pending:"待執行",skipped:"略過"})[s]||s;}
+function stageBadge(task,name){
+ const s=task.stages?.[name]?.status||"pending";
+ const label=({completed:"✓",running:"進行中",dispatching:"啟動中",failed:"失敗",pending:"待執行",skipped:"略過"})[s]||s;
+ // Manual-review tasks may preserve the last progress snapshot. This is not
+ // a live running signal and must not suggest waiting instead of inspection.
+ if(name==="processing"&&task.status==="needs_attention"&&["running","dispatching"].includes(s))
+  return "待查（上次顯示"+label+"）";
+ return label;
+}
 function recoveryWindow(task, now=Date.now()){
  const s=task.status;
  if(s==="needs_attention")
