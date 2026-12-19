@@ -1,7 +1,12 @@
 name: Audio 原創樣片驗證（不會上傳 YouTube）
-# No push, schedule, repository_dispatch, external URL, or general queue trigger.
+# The normal CI event is limited to this fixture on MAIN; it cannot enqueue a book.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/audio-preview-no-upload.yml'
+      - 'tools/audio_preview_smoke.py'
 permissions:
   contents: read
 jobs:
