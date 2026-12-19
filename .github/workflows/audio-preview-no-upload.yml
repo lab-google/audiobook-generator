@@ -1,0 +1,34 @@
+name: Audio 原創樣片驗證（不會上傳 YouTube）
+# No push, schedule, repository_dispatch, external URL, or general queue trigger.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - name: Install local media tools only
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core python3-pil python3-yaml
+      - name: Render and fully decode both chapters without networking or credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/audio-original-preview"
+          mkdir -p "$out"
+          # Fail closed if network isolation is not supported. Mount no secrets
+          # or external source, and run Python/FFmpeg as the unprivileged runner.
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+            env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
+            /usr/bin/python3 -m tools.audio_preview_smoke --out "$out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-preview-no-youtube
+          path: ${{ runner.temp }}/audio-original-preview/
+          retention-days: 3
+          if-no-files-found: error
