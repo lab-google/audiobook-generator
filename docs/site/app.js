@@ -306,11 +306,45 @@ async function syncOverviewQueue(){
   return false;
  }finally{overviewPollInFlight=false;}
 }
+function showPostArtifacts(state,result=null){
+ const summary=$("post-evidence-summary"),next=$("post-evidence-next"),open=$("post-evidence-open");
+ if(!summary||!next||!open)return;
+ let status="",guidance="";
+ open.hidden=state==="no-run";
+ if(state==="no-run"){
+  status="尚未確認這次後製執行。";
+  guidance="原稿或封面附件不能作為影片續作的依據。先確認後製執行紀錄。";
+ }else if(state==="loading"){
+  status="正在核對這個後製 Run 的附件清單…";
+  guidance="讀取完成前，先不要把查不到附件當作要重做。";
+ }else if(state==="unavailable"){
+  status="這次後製的附件清單暫時無法核對。";
+  guidance="這不是附件不存在，也不能判定需重做。可用上方重新整理再查一次。";
+ }else{
+  const rows=result.artifacts.filter(item=>item&&item.expired===false);
+  const names=rows.map(item=>String(item.name||""));
+  const workers=new Set(names.map(n=>/^(?:manifest|mp4|video)-worker-([0-9]+)$/.exec(n)?.[1]).filter(n=>n!==undefined));
+  const end=names.includes("final-merge");
+  const complete=Number.isSafeInteger(result.total_count)&&result.total_count>=0&&result.total_count===result.artifacts.length;
+  status=workers.size?"已列出 "+workers.size+" 組工作機的附件；不代表章節或影片已驗證。"
+   :(complete?"這個後製 Run 的可用清單未列出工作機附件。":"目前這一頁未列出工作機附件；清單可能不完整。");
+  guidance=end?"已列出合併紀錄附件，內容尚未核對，也不代表已上傳。"
+   :(complete?"清單未列出可用的合併紀錄附件；先核對失敗章節，不能據此判定要重做全部。"
+   :"目前這一頁未列出可用的合併紀錄附件；不能當作附件不存在或需要重做。");
+ }
+ if(summary.textContent!==status)text(summary,status);
+ if(next.textContent!==guidance)text(next,guidance);
+}
+
 async function renderRunJobDetails(task,refreshArtifacts=true){
  const generation=progressGeneration;
  progressLastJobsCheck=Date.now();
  const container=$("progress-jobs");container.replaceChildren();
- const artifactsBox=$("progress-artifacts");if(refreshArtifacts)artifactsBox.replaceChildren();
+ const artifactsBox=$("progress-artifacts");
+ const n=Number(task.processing_run_id);
+ const exactRun=Number.isSafeInteger(n)&&n>0?String(n):"";
+ const active=()=>generation===progressGeneration&&$("progress-dialog").open&&progressJobRuns===progressRunIds(task);
+ if(refreshArtifacts){artifactsBox.replaceChildren();showPostArtifacts(exactRun?"loading":"no-run");}
  const ids=[...new Set([task.scrape_run_id,task.cover_run_id,task.processing_run_id,task.run_id].filter(Boolean))];
  if(!ids.length){text(container,"目前尚無已啟動的 GitHub Actions");return;}
  for(const runId of ids){
@@ -325,8 +359,13 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
   const display=document.createElement("div");display.className="progress-job-list";display.textContent="讀取 Job 與 Step…";section.append(display);container.append(section);
   try{
    const data=await request("/actions/runs/"+encodeURIComponent(runId)+"/jobs?per_page=100");
+   if(!active())return;
    const jobs=Array.isArray(data.jobs)?data.jobs:[];
-   if(!jobs.length){display.textContent="目前尚無 Job 記錄";continue;}
+   if(!jobs.length){
+    display.textContent="目前尚無 Job 記錄";
+    if(refreshArtifacts&&String(runId)===exactRun)showPostArtifacts("unavailable");
+    continue;
+   }
    const lines=[];
    for(const job of jobs){
     lines.push("◆ "+(job.name||"工作")+"　"+(job.conclusion||job.status||"未知"));
@@ -336,14 +375,24 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
    if(!refreshArtifacts)continue;
    try{
     const res=await request("/actions/runs/"+encodeURIComponent(runId)+"/artifacts?per_page=100");
+    if(!active())return;
+    if(String(runId)===exactRun)showPostArtifacts(Array.isArray(res.artifacts)?"listed":"unavailable",res);
     for(const item of (res.artifacts||[]).filter(x=>!x.expired)){
      const link=document.createElement("a");link.className="secondary";
      link.textContent="GitHub Artifact｜"+(item.name||"Artifact")+" · "+(item.size_in_bytes/1024/1024).toFixed(1)+" MB";
      link.href="https://github.com/"+REPO+"/actions/runs/"+encodeURIComponent(runId);
      link.target="_blank";link.rel="noopener noreferrer";artifactsBox.append(link);
     }
-   }catch(error){const p=document.createElement("p");p.textContent="目前無法取得 Artifact 清單，請按上方重新整理工作步驟。";artifactsBox.append(p);}
-  }catch(e){display.textContent="Job 詳細資料目前無法公開讀取："+e.message;}
+   }catch(error){
+    if(!active())return;
+    if(String(runId)===exactRun)showPostArtifacts("unavailable");
+    const p=document.createElement("p");p.textContent="目前無法取得 Artifact 清單，請按上方重新整理工作步驟。";artifactsBox.append(p);
+   }
+  }catch(e){
+   if(!active())return;
+   if(refreshArtifacts&&String(runId)===exactRun)showPostArtifacts("unavailable");
+   display.textContent="Job 詳細資料目前無法公開讀取："+e.message;
+  }
  }
 }
 
@@ -1033,6 +1082,9 @@ document.addEventListener("DOMContentLoaded",()=>{
  bind("chapter-exclude-duplicates","click",excludePickerDuplicates);
  bind("chapter-sort-number","click",()=>sortPickerOrder("number"));bind("chapter-sort-original","click",()=>sortPickerOrder("original"));
  for(const id of ["duplicate-number","duplicate-name","duplicate-pair","duplicate-only"])bind(id,"change",renderChapterPicker);
+ bind("post-evidence-open","click",()=>{
+  const details=$("audio-part-inspection");if(!details)return;details.open=true;details.querySelector("summary")?.focus();
+ });
  bind("progress-close","click",()=>$("progress-dialog").close());
  bind("progress-refresh-now","click",()=>pollProgressNow(true));
  $("progress-dialog").addEventListener("close",()=>{
