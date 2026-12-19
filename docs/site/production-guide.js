@@ -11,8 +11,12 @@
       const receipt = Number(yt.total)>0 ? `YouTube 佇列紀錄：${Number(yt.completed)||0}/${yt.total}。` : "沒有 YouTube 上傳計數。";
       return ["核對成片與上傳紀錄", receipt+"佇列標為完成不代表影片已公開或已加入資訊卡。", "查看作品紀錄", "progress"];
     }
+    const recovery=recoveryWindow(t);
+    if(recovery&&recovery.kind!=="manual"){
+      return [recovery.label,recovery.detail,"查看續作進度","progress"];
+    }
     const failed = Object.entries(t.stages || {}).find(([,s]) => s?.status === "failed");
-    if (failed || ["failed","needs_attention","stopped","interrupted","waiting_retry"].includes(t.status)) {
+    if (failed || ["failed","needs_attention","stopped"].includes(t.status)) {
       const name = {cover:"封面",scrape:"原稿",processing:"後製"}[failed?.[0]];
       const reason = failed?.[1]?.failure_detail || failed?.[1]?.reason || t.reason;
       return [name ? name+"需要處理" : "這本書需要處理", String(reason || "目前沒有詳細錯誤；請開啟進度核對最後一個 Run。"), "檢查原因與進度", "progress"];

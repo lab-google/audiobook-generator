@@ -419,10 +419,15 @@ def test_long_chapter_site_command_uses_protected_json_post_not_github_url():
     assert "未填結束章時，自動依最新目錄選取全書" in html
 
 
-def test_needs_attention_and_waiting_retry_show_requeue_controls():
+def test_waiting_retry_primary_control_views_existing_window_without_requeue():
     app=(ROOT/"docs/site/app.js").read_text(encoding="utf-8")
-    assert '["waiting_retry","needs_attention"].includes(task.status)' in app
-    assert 'makeBtn("重新排程",window.requeueTask,task.task_id)' in app
+    group=app.split('if(task.status==="waiting_retry")',1)[1]
+    waiting,manual=group.split('if(task.status==="needs_attention"){',1)
+    assert 'makeBtn("查看續作進度",showProgress,task.task_id)' in waiting
+    assert "requeueTask" not in waiting
+    assert 'makeBtn("檢查失敗原因",showProgress,task.task_id)' in manual
+    assert 'makeBtn("重新排程",window.requeueTask,task.task_id)' in manual
+    assert 'bind("gui-requeue","click"' in app
 
 
 def test_mobile_queue_shows_all_task_columns_as_cards():

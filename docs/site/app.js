@@ -92,6 +92,34 @@ function live(task){return ["dispatching","preparing_assets","processing","runni
 function statusName(s){return({queued:"排隊中",paused:"已暫停",preparing_assets:"TXT / 封面製作中",waiting_review:"等待審核",processing:"影片製作中",running:"執行中",dispatching:"調度中",waiting_retry:"等待重試",needs_attention:"需要處理",completed:"已完成",interrupted:"已中斷",stopped:"已停止",canceling:"取消中"})[s]||s||"未知";}
 function statusClass(s){return s==="completed"?"done":["waiting_review","needs_attention"].includes(s)?"review":["stopped","interrupted"].includes(s)?"error":live({status:s})?"running":"";}
 function stageBadge(task,name){const s=task.stages?.[name]?.status||"pending";return({completed:"✓",running:"進行中",dispatching:"啟動中",failed:"失敗",pending:"待執行",skipped:"略過"})[s]||s;}
+function recoveryWindow(task, now=Date.now()){
+ const s=task.status;
+ if(s==="needs_attention")
+  return {kind:"manual",label:"需要人工處理",detail:"佇列沒有排定這筆工作的自動續作。先查原因與已留下的產物，僅在確定需重做時才重新排程。"};
+ if(s==="interrupted")return {kind:"unknown",label:"已中斷，續作時間未確認",
+  detail:"已中斷不等於正在等自動續作。先查看取消原因與已留下的產物，再決定下一步。"};
+ if(s!=="waiting_retry")return null;
+ // Producer writes ISO timestamps with an explicit offset. Never guess a local
+ // time from a missing/malformed offset or a date that JS silently normalizes.
+ const v=typeof task.retry_at==="string"?task.retry_at:"";
+ const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/u.exec(v);
+ const timestamp=Date.parse(v);
+ let valid=false;
+ if(m&&Number.isFinite(timestamp)){
+  const [year,month,day,hour,minute,second]=m.slice(1,7).map(Number);
+  const d=new Date(Date.UTC(year,month-1,day,hour,minute,second));
+  valid=d.getUTCFullYear()===year&&d.getUTCMonth()+1===month&&d.getUTCDate()===day&&
+   d.getUTCHours()===hour&&d.getUTCMinutes()===minute&&d.getUTCSeconds()===second;
+ }
+ if(!valid)return {kind:"unknown",label:"等待續作，時間未確認",
+  detail:"佇列尚未提供有效的續作時間；無法判斷何時會續作。請看最新工作紀錄，不必因為時間未顯示就重排。"};
+ const stamp=dateLabel(new Date(timestamp).toISOString());
+ const reached=timestamp<=now;
+ return {kind:reached?"due":"waiting",label:reached?"已到續作時間，等待調度":"尚未到續作時間",
+  detail:"可續作時間（台灣）："+stamp+"。"+(reached?
+   "這是最早時間，不代表已開始；要等調度確認。請先查看最新進度。":
+   "系統仍在等待安全時間，之後才會由調度檢查。不要直接重新排程。")};
+}
 function canEdit(task){return !active(task)&&["queued","paused","interrupted","stopped"].includes(task.status);}
 function canEditAfterCancel(task){
  return ["running","dispatching","canceling"].includes(task.status)&&
@@ -135,8 +163,12 @@ function buildTaskRow(task,index){
   div.append(makeBtn("刪除",window.deleteTask,task.task_id));
  }
  if(canEditAfterCancel(task))div.append(makeBtn("編輯並重新排程",openEditor,task.task_id));
- if(["waiting_retry","needs_attention"].includes(task.status))
+ if(task.status==="waiting_retry")
+  div.append(makeBtn("查看續作進度",showProgress,task.task_id));
+ if(task.status==="needs_attention"){
+  div.append(makeBtn("檢查失敗原因",showProgress,task.task_id));
   div.append(makeBtn("重新排程",window.requeueTask,task.task_id));
+ }
  tr.classList.toggle("gui-selected-row",selectedPending.has(task.task_id));
  tr.addEventListener("click",event=>{if(event.target.closest("button,input,a,select,textarea"))return;
   if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey)selectedPending.clear();
@@ -166,6 +198,8 @@ function renderSelectedTaskStatus(){
   ];
   if(t.publish_at)lines.push("排定公開（台灣時間）："+t.publish_at);
   if(t.requeue_after_edit)lines.push("章節已更新；取消舊 Run 後將重新排程。");
+  const recovery=recoveryWindow(t);
+  if(recovery)lines.push(recovery.label+"："+recovery.detail);
   if(t.reason)lines.push("原因："+t.reason);
   text(el,lines.join("\n"));
  }
@@ -262,6 +296,8 @@ async function syncOverviewQueue(){
    return true;
   }
   queueLoadProblem="";queueConnection("雲端已同步",true);
+  // A fixed retry timestamp can pass even while the queue revision is unchanged.
+  renderSelectedTaskStatus();window.audioProductionGuide?.syncSelection();
   return false;
  }catch(error){
   queueConnection("顯示上次同步，請重試");
@@ -342,6 +378,7 @@ function postProductionReceipt(t){
 }
 function renderProgressSummary(t){
  window.audioPartInspection?.syncTask(t);
+ const recovery=recoveryWindow(t);
  const detail=[
   "書名："+(t.book_title||"待解析"),
   "狀態："+statusName(t.status),
@@ -351,6 +388,7 @@ function renderProgressSummary(t){
   "HF進度："+(t.hf_progress?.completed||0)+"/"+(t.hf_progress?.total||0),
   "YouTube進度："+(t.youtube_progress?.completed||0)+"/"+(t.youtube_progress?.total||0),
   postProductionReceipt(t),
+  ...(recovery?[recovery.label+"："+recovery.detail]:[]),
   "工作 ID："+t.task_id,
   "異常或原因："+(t.reason||"無"),
   ...(t.stages?.cover?.status==="failed"?["封面失敗明細："+(t.stages.cover.failure_detail||t.stages.cover.reason||"請查看封面 Run 日誌")]:[])
