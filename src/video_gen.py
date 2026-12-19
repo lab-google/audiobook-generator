@@ -8,6 +8,7 @@ import glob
 import re
 import yaml
 import subprocess
+import tempfile
 import wave
 import contextlib
 import logging
@@ -24,7 +25,7 @@ except ImportError:
 def get_ffmpeg_path():
     env_path = os.environ.get("FFMPEG_PATH")
     if env_path and os.path.exists(env_path):
-        return env_path
+        return os.path.abspath(env_path)
     cmd = shutil.which("ffmpeg")
     if cmd:
         return cmd
@@ -190,11 +191,10 @@ def generate_chapter_video(book_title, wav_path, workspace_dir, output_dir, fall
     except (ArtifactValidationError, OSError, ValueError):
         srt_exists = False
     if srt_exists:
-        escaped_srt = srt_path.replace("\\", "/").replace(":", "\\:").replace("'", "'\\''")
         vf_filter = (
             "scale=1280:720:force_original_aspect_ratio=decrease,"
             "pad=1280:720:(ow-iw)/2:(oh-ih)/2,"
-            f"subtitles='{escaped_srt}':force_style='{SUBTITLE_FORCE_STYLE}',"
+            f"subtitles=captions.srt:force_style='{SUBTITLE_FORCE_STYLE}',"
             "format=yuv420p"
         )
         logging.info(f"[VideoGen] 💬 已開啟 FFmpeg 硬字幕嵌入: {os.path.basename(srt_path)}")
@@ -205,8 +205,8 @@ def generate_chapter_video(book_title, wav_path, workspace_dir, output_dir, fall
         FFMPEG_PATH, "-y",
         "-loop", "1",
         "-framerate", "1",
-        "-i", img_to_use,
-        "-i", wav_path,
+        "-i", os.path.abspath(img_to_use),
+        "-i", os.path.abspath(wav_path),
         "-vf", vf_filter,
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
         "-r", "1",
@@ -217,7 +217,7 @@ def generate_chapter_video(book_title, wav_path, workspace_dir, output_dir, fall
         # leave several queued video frames after the WAV ends.  Cap the
         # container explicitly at the source-audio duration instead.
         "-t", f"{duration:.6f}",
-        partial_video
+        os.path.abspath(partial_video)
     ]
     last_err = None
     for attempt in range(1, 4):
@@ -228,7 +228,13 @@ def generate_chapter_video(book_title, wav_path, workspace_dir, output_dir, fall
                 pass
         t0 = time.time()
         try:
-            subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # A filter graph has its own quoting grammar. Keep real book and
+            # directory names as ordinary argv paths, never filter expressions.
+            scope = tempfile.TemporaryDirectory() if srt_exists else contextlib.nullcontext()
+            with scope as workdir:
+                if workdir is not None:
+                    shutil.copyfile(srt_path, os.path.join(workdir, "captions.srt"))
+                subprocess.run(cmd, cwd=workdir, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if not os.path.exists(partial_video) or os.path.getsize(partial_video) <= 1000:
                 raise RuntimeError(f"FFmpeg produced an invalid MP4: {partial_video}")
             validate_video(partial_video, duration, expected_resolution=(1280, 720),

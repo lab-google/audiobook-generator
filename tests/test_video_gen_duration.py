@@ -1,4 +1,7 @@
 import os
+import shutil
+import subprocess
+from pathlib import Path
 import tempfile
 import unittest
 import wave
@@ -17,6 +20,35 @@ class VideoGenerationDurationTests(unittest.TestCase):
         self.assertIn("PrimaryColour=&H0000E8FF", SUBTITLE_FORCE_STYLE)
         self.assertIn("Outline=3", SUBTITLE_FORCE_STYLE)
         self.assertIn("Alignment=2,MarginV=45,MarginL=80,MarginR=80", SUBTITLE_FORCE_STYLE)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
+    def test_subtitle_filter_keeps_display_titles_out_of_its_grammar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "Reader's workshop"
+            title = "旅人's 旅途 [第一部], 再見"
+            stem = f"{title}_chapter_1"
+            for subdir in ("Images", "Subtitles", "Video"):
+                (root / subdir).mkdir(parents=True)
+            wav = root / f"{stem}.wav"
+            with wave.open(str(wav), "wb") as audio:
+                audio.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                audio.writeframes(bytes(48000))
+            Image.new("RGB", (1280, 720), "navy").save(root / "Images" / f"{stem}.jpg")
+            srt = root / "Subtitles" / f"{stem}.srt"
+            cue = "1\n00:00:00,000 --> 00:00:01,000\nLantern at dawn\n"
+            srt.write_text(cue, encoding="utf-8")
+            with patch("src.video_gen.time.sleep"):
+                output, duration = generate_chapter_video(title, str(wav), str(root), str(root / "Video"), [])
+            self.assertEqual(Path(output), root / "Video" / f"{stem}.mp4")
+            self.assertEqual(duration, 1.0)
+            self.assertEqual(srt.read_text(encoding="utf-8"), cue)
+            frame = subprocess.check_output(["ffmpeg", "-v", "error", "-i", output,
+                                            "-frames:v", "1", "-threads", "1",
+                                            "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+            # The chapter card is solid navy. Yellow pixels in the lower half
+            # prove the original subtitle was actually burned into the MP4.
+            pixels = Image.frombytes("RGB", (1280, 720), frame).crop((0, 360, 1280, 720))
+            self.assertGreater(sum(r > 160 and g > 140 and b < 100 for r, g, b in pixels.getdata()), 20)
 
     @patch("src.video_gen.validate_video")
     @patch("src.video_gen.subprocess.run")
