@@ -697,16 +697,44 @@ function chapterRangeInput(edit=false){
  try{order=readOrder(orderEl.value,start,end,excluded);}catch(error){fail(orderEl,error.message);}
  return {start,end,total,excluded,count,order,renumber:renumberEl.checked};
 }
+// Source positions and output numbers are not interchangeable. The running
+// merge inventory still checks a continuous output range, not the draft's exclude set.
+function chapterNumberPlan(range){
+ const {start,end,excluded,order,renumber,count}=range;
+ const omitted=new Set(excluded),source=[];
+ let first=start,last=end;
+ while(omitted.has(first))first++;
+ while(omitted.has(last))last--;
+ if(order.length)source.push(...order.slice(0,8));
+ else for(let n=first;n<=last&&source.length<8;n++)if(!omitted.has(n))source.push(n);
+ const compact=renumber||order.length>0;
+ const missing=compact?[]:excluded.filter(n=>n>first&&n<last);
+ const shown=list=>list.join("、")+(count>list.length?"…（共 "+count+" 章）":"");
+ const output=compact?source.map((_,i)=>i+1):source;
+ return {
+  comparison:"目錄選取順序："+shown(source)+"｜預計影片章號："+shown(output),
+  issue:missing.length?"保留原編號會在影片中途跳過"+(missing.length===1?"第 "+missing[0]+" 章":"章號 "+missing.slice(0,6).join("、")+(missing.length>6?" 等 "+missing.length+" 章":""))+"。現有後製會把跳號當成缺章而停止。可重新編號，或改選連續章節。":""
+ };
+}
 function renderChapterRange(edit=false){
  const box=$(edit?"edit-output-range":"book-output-range");
- const fields=chapterRangeFields(edit).map($);
+ const fields=chapterRangeFields(edit).map($),repair=$(edit?"edit-range-repair":"book-range-repair");
+ const comparison=box.querySelector(".chapter-number-plan");
+ repair.hidden=true;text(comparison,"");
  for(const field of fields)field.removeAttribute("aria-invalid");
  function set(state,title,detail){
   box.dataset.state=state;
   text(box.querySelector("strong"),title);text(box.querySelector("span"),detail);
  }
  try{
-  const {start,end,total,excluded,count,order,renumber}=chapterRangeInput(edit);
+  const range=chapterRangeInput(edit),{start,end,total,excluded,count,order,renumber}=range;
+  const plan=chapterNumberPlan(range);
+  text(comparison,plan.comparison);
+  if(plan.issue){
+   repair.hidden=false;
+   set("blocked","草稿選了 "+count+" 章，尚不能製片",plan.issue);
+   return;
+  }
   const label=!total?"自訂範圍（目錄章數未確認）":start===1&&end===total&&!excluded.length?
    "整本（以已讀取的目錄為準）":"選定章節";
   const numbering=order.length?"按自訂播放順序重新編號":renumber?"從 1 重新編號":"保留目錄索引";
@@ -719,7 +747,13 @@ function renderChapterRange(edit=false){
  }
 }
 function requireChapterRange(edit=false){
- try{return chapterRangeInput(edit);}
+ try{
+  const range=chapterRangeInput(edit),plan=chapterNumberPlan(range);
+  if(plan.issue){
+   const error=Error(plan.issue);error.field=$(edit?"edit-renumber":"renumber");throw error;
+  }
+  return range;
+ }
  catch(error){
   renderChapterRange(edit);
   if(error.field?.id===(edit?"edit-order":"chapter-order"))error.field.closest("details")?.setAttribute("open","");
@@ -1203,6 +1237,9 @@ document.addEventListener("DOMContentLoaded",()=>{
  bind("rank-copy","click",copyRankingUrls);
  loadRanking();
  for(const edit of [false,true])for(const id of chapterRangeFields(edit))bind(id,"input",()=>renderChapterRange(edit));
+ for(const edit of [false,true])bind(edit?"edit-range-repair":"book-range-repair","click",()=>{
+  const option=$(edit?"edit-renumber":"renumber");option.checked=true;renderChapterRange(edit);option.focus();
+ });
  bind("catalog-url","input",()=>{parsedCatalog=null;$("catalog-preview").classList.add("hidden");$("chapter-selection-tools").classList.add("hidden");renderChapterRange();});
  renderChapterRange();
  refresh();

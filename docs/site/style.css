@@ -221,3 +221,5 @@
 
 .post-local-film{padding-top:4px;margin-bottom:8px}.post-local-film iframe{display:block;width:100%;height:735px;margin-top:8px;border:1px solid var(--line,#d8dfe9);border-radius:8px;background:#f7faff}
 @media(min-width:740px){.post-local-film iframe{height:685px}}
+
+.chapter-output-range[data-state="blocked"]{border-color:#be7933;background:#fff6e9;color:#682e03}.chapter-output-range .chapter-number-plan{display:block;margin-top:4px;font-weight:600;overflow-wrap:anywhere}.chapter-range-repair{width:max-content;max-width:100%;min-height:39px;margin:-4px 0 7px}.chapter-range-repair[hidden]{display:none}

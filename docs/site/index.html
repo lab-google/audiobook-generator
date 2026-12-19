@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>AUDIO · 有聲小說製作平台</title>
-<link rel="stylesheet" href="./style.css?v=20261219-local-film-review">
+<link rel="stylesheet" href="./style.css?v=20261219-draft-number-preflight">
 </head>
 <body>
 <div class="layout">
@@ -106,7 +106,8 @@
 </div>
 <p class="muted" id="book-editor-mode">模式：新增小說</p>
 <div class="form-grid"><label class="wide">小說名稱<input id="book-title" maxlength="160" placeholder="解析成功後自動填入，也可手動輸入" required></label><label>起始章<input type="number" id="start-chapter" aria-describedby="book-output-range" min="1" max="999999" value="1" required></label><label>結束章<input type="number" id="end-chapter" aria-describedby="book-output-range" min="1" max="999999" value="10" required></label><label class="wide">排除章節（可留空）<input id="excluded" aria-describedby="book-output-range" placeholder="例如：3,8,11-15"></label></div>
-<p class="chapter-output-range" id="book-output-range" role="status" aria-atomic="true"><strong>章節範圍</strong><span>尚未核對章節設定。</span></p>
+<p class="chapter-output-range" id="book-output-range" role="status" aria-atomic="true"><strong>章節範圍</strong><span>尚未核對章節設定。</span><span class="chapter-number-plan"></span></p>
+<button id="book-range-repair" type="button" class="secondary chapter-range-repair" hidden>改為重新編號（不送出）</button>
 <div class="form-grid"><label class="toggle"><input type="checkbox" id="renumber" aria-describedby="book-output-range"> 排除後重新編號（從第 1 章開始）</label>
 <div class="publish-options"><strong>公開時間設定（台灣時間）</strong>
 <label class="toggle"><input type="radio" name="publish-mode" id="publish-immediate" checked> 立即公開（預設）</label>
@@ -250,7 +251,8 @@
 <label>起始章<input id="edit-start" aria-describedby="edit-output-range" type="number" min="1" max="999999" required></label>
 <label>結束章<input id="edit-end" aria-describedby="edit-output-range" type="number" min="1" max="999999" required></label>
 <label class="wide">排除章節<input id="edit-excluded" aria-describedby="edit-output-range" placeholder="3,8,11-15"></label>
-<p class="chapter-output-range" id="edit-output-range" role="status" aria-atomic="true"><strong>章節範圍</strong><span>尚未核對章節設定。</span></p>
+<p class="chapter-output-range" id="edit-output-range" role="status" aria-atomic="true"><strong>章節範圍</strong><span>尚未核對章節設定。</span><span class="chapter-number-plan"></span></p>
+<button id="edit-range-repair" type="button" class="secondary chapter-range-repair" hidden>改為重新編號（不送出）</button>
 <label class="toggle"><input id="edit-renumber" aria-describedby="edit-output-range" type="checkbox"> 排除後重新編號</label>
 <label>排定公開時間（台灣時間）<input id="edit-publish" type="datetime-local"></label>
 <label class="wide">自訂標題（每行：索引 | 標題）<textarea id="edit-titles" rows="3"></textarea></label>
@@ -362,5 +364,5 @@
 <footer>資料由 GitHub API 即時讀取；GitHub Pages 不會在瀏覽器執行 Python、TTS 或影片轉檔。</footer>
 </main>
 </div>
-<script src="./app.js?v=20261219-cue-review" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261219-output-review" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
+<script src="./app.js?v=20261219-draft-number-preflight" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261219-output-review" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
 </body></html>
