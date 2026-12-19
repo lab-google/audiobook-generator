@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!-- CSP hashes deliberately pin the only script and style. Recalculate them when either block changes. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-f69CULPGj/7k40oe66H+RTdD+1on5UCLZhaPuJIdA34='; style-src 'sha256-BwcncW5iqmkcdRMf0DXoZbRKzEW4rBHt5r3PzyfFeiI='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>本機成片試播</title>
+<style>
+:root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.5 system-ui,"Noto Sans CJK TC",sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;padding:10px 12px}h2{margin:0 0 4px;font-size:1.08rem}p{margin:4px 0}
+small{color:#405975}label{font-weight:650}input{font:inherit;width:100%}
+button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px solid #a7bed8;border-radius:6px;padding:5px 8px;cursor:pointer;text-align:center}
+:focus-visible{outline:2px solid #176fbe;outline-offset:2px}button:disabled{opacity:.55;cursor:default}
+.states{display:grid;gap:8px;margin:12px 0}.states>div{min-width:0;background:white;border:1px solid #d5e1ee;border-radius:6px;padding:8px}
+.states p{overflow-wrap:anywhere}#player video{display:block;width:100%;max-height:340px;background:#152535;border-radius:6px}
+#player:empty{display:none}.actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+@media(min-width:580px){.states{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main aria-labelledby="viewer-title">
+<h2 id="viewer-title">本機成片試播</h2>
+<p><small>檔案只在這個視窗讀取，不上傳也不留存。試播不會驗證檔案的雲端來源、章節完整性或發布狀態。</small></p>
+<div class="states">
+ <div><label for="local-mp4">1. 選擇整部影片 MP4</label><input id="local-mp4" type="file" accept=".mp4,video/mp4">
+ <p id="video-note" role="status">尚未選擇影片。</p></div>
+ <div><label for="local-srt">2. 選擇對應字幕 SRT（選填）</label><input id="local-srt" type="file" accept=".srt,application/x-subrip" disabled>
+ <p id="srt-note" role="status">先開啟影片，再選擇 UTF-8 字幕。</p></div>
+</div>
+<div id="player"></div>
+<div id="viewer-nav" class="actions" hidden>
+ <button type="button" id="jump-start">開頭</button>
+ <button type="button" id="jump-mid">中段</button>
+ <button type="button" id="jump-end">結尾</button>
+ <button type="button" id="toggle-srt" aria-pressed="false" disabled>顯示 SRT 字幕</button>
+ <button type="button" id="jump-sub-first" disabled>首句字幕</button>
+ <button type="button" id="jump-sub-last" disabled>末句字幕</button>
+ <button type="button" id="clear-preview">清除影片與字幕</button>
+</div>
+</main>
+<script>
+"use strict";
+(() => {
+ const el=id=>document.getElementById(id);
+ const mp4=el("local-mp4"),srt=el("local-srt"),player=el("player"),nav=el("viewer-nav");
+ const maxFilm=20*1024**3,maxSrt=5*1024**2,maxCues=30000;
+ let video=null,media="",track=null,cues=[],filmGen=0,subGen=0;
+ function note(id,value){el(id).textContent=value;}
+ function stamp(seconds){
+   const ms=Math.round(seconds*1000),rest=ms%1000,s=Math.floor(ms/1000);
+   const two=n=>String(n).padStart(2,"0");
+   return two(Math.floor(s/3600))+":"+two(Math.floor(s/60)%60)+":"+two(s%60)+"."+String(rest).padStart(3,"0");
+ }
+ async function appearsMp4(file){
+  const view=new DataView(await file.slice(0,65536).arrayBuffer());
+  for(let offset=0;offset+8<=view.byteLength;){
+   let len=view.getUint32(offset),header=8;
+   if(len===1){if(offset+16>view.byteLength)return false;len=Number(view.getBigUint64(offset+8));header=16;}
+   if(!Number.isSafeInteger(len)||len<header||len>file.size-offset)return false;
+   if(view.getUint32(offset+4)===0x66747970)return len>=header+8;
+   offset+=len;
+  }
+  return false;
+ }
+ function parseSrt(raw){
+  const text=raw.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").trim();
+  if(!text)throw Error("字幕檔沒有內容。");
+  const blocks=text.split(/\n[ \t]*\n+/);
+  if(blocks.length>maxCues)throw Error("字幕超過 30,000 段，請先拆分檢視。");
+  const stampRx="([0-9]{2,5}):([0-5][0-9]):([0-5][0-9])[,\u002e]([0-9]{3})";
+  const pair=new RegExp("^"+stampRx+"[ \\t]+-->[ \\t]+"+stampRx+"$");
+  const toSeconds=(m,i)=>+m[i]*3600+ +m[i+1]*60+ +m[i+2]+ +m[i+3]/1000;
+  return blocks.map((block,i)=>{
+   const lines=block.split("\n");
+   if(/^\d+$/.test(lines[0].trim()))lines.shift();
+   const times=pair.exec((lines.shift()||"").trim()),caption=lines.join("\n").trim();
+   if(!times||!caption)throw Error("第 "+(i+1)+" 段缺少有效時間碼或字幕文字。");
+   if(caption.length>8192||/[\u0000-\u0008\u000b-\u001f]/u.test(caption))throw Error("第 "+(i+1)+" 段字幕文字不合格式。");
+   const from=toSeconds(times,1),to=toSeconds(times,5);
+   if(to<=from)throw Error("第 "+(i+1)+" 段字幕的結束時間沒有晚於開始時間。");
+   return {from,to,caption:caption.replace(/[&<>]/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[x]))};
+  }).sort((a,b)=>a.from-b.from||a.to-b.to);
+ }
+ function showSrt(visible){
+  if(track)track.mode=visible?"showing":"hidden";
+  const button=el("toggle-srt");button.setAttribute("aria-pressed",String(visible));
+  button.textContent=visible?"隱藏 SRT 字幕":"顯示 SRT 字幕";
+ }
+ function clearCaptions(){
+  ++subGen;
+  if(track){track.mode="hidden";for(const cue of [...(track.cues||[])])track.removeCue(cue);track.mode="disabled";}
+  cues=[];showSrt(false);if(track)track.mode="disabled";el("toggle-srt").disabled=true;el("jump-sub-first").disabled=true;el("jump-sub-last").disabled=true;
+ }
+ function clearFilm(){
+  ++filmGen;clearCaptions();nav.hidden=true;srt.disabled=true;srt.value="";
+  if(video){video.pause();video.removeAttribute("src");video.load();}
+  player.replaceChildren();video=null;track=null;
+  if(media){URL.revokeObjectURL(media);media="";}
+  note("srt-note","先開啟影片，再選擇 UTF-8 字幕。");
+ }
+ mp4.addEventListener("change",async ()=>{
+  const file=mp4.files?.[0];clearFilm();const generation=filmGen;
+  if(!file){note("video-note","尚未選擇影片。");return;}
+  if(!/\.mp4$/i.test(file.name)||!file.size||file.size>maxFilm){
+   mp4.value="";note("video-note","請選擇非空白、20 GiB 以內的 MP4 檔案。");return;
+  }
+  note("video-note","正在讀取本機影片。");
+  try{
+   if(!await appearsMp4(file))throw Error("不是可辨識的 MP4 容器。");
+   if(filmGen!==generation)return;
+   const node=document.createElement("video");video=node;
+   node.controls=true;node.playsInline=true;node.preload="metadata";node.hidden=true;
+   node.disableRemotePlayback=true;node.disablePictureInPicture=true;
+   node.setAttribute("aria-label","本機整部影片");
+   node.addEventListener("loadedmetadata",()=>{
+    if(video!==node)return;
+    if(!node.videoWidth||!node.videoHeight||!Number.isFinite(node.duration)||node.duration<=0){
+     clearFilm();mp4.value="";note("video-note","此檔案沒有可播放的影片畫面或有效長度。");return;
+    }
+    node.hidden=false;nav.hidden=false;srt.disabled=false;
+    note("video-note","已讀到影片長度 "+stamp(node.duration)+"，畫面 "+node.videoWidth+" × "+node.videoHeight+"。請按播放抽查。");
+    note("srt-note","可選擇 UTF-8 字幕。未選擇前不顯示字幕。");
+   });
+   node.addEventListener("error",()=>{
+    if(video!==node)return;
+    clearFilm();mp4.value="";note("video-note","這個瀏覽器無法讀取影片或其編碼。請改用可在瀏覽器播放的 MP4。");
+   });
+   media=URL.createObjectURL(file);player.replaceChildren(node);node.src=media;
+  }catch(e){
+   if(filmGen!==generation)return;
+   mp4.value="";note("video-note",e.message||"影片讀取失敗。");
+  }
+ });
+ srt.addEventListener("change",async ()=>{
+  const file=srt.files?.[0];clearCaptions();const generation=subGen;
+  if(!file||!video){note("srt-note","尚未選擇字幕。");return;}
+  if(!/\.srt$/i.test(file.name)||!file.size||file.size>maxSrt){
+   srt.value="";note("srt-note","請選擇非空白、5 MiB 以內的 SRT 字幕。");return;
+  }
+  note("srt-note","正在讀取本機字幕。");
+  try{
+   let raw;
+   try{raw=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());}
+   catch{throw Error("字幕不是有效的 UTF-8 文字，請先另存為 UTF-8。");}
+   if(generation!==subGen||!video)return;
+   const parsed=parseSrt(raw),duration=video.duration;
+   if(parsed.some(c=>c.from>=duration||c.to>duration+.05))throw Error("字幕時間超出影片長度；請確認是否選錯檔案。");
+   if(typeof VTTCue!=="function")throw Error("這個瀏覽器不支援本機字幕試播。");
+   track ||= video.addTextTrack("subtitles","本機字幕","zh-Hant");
+   for(const cue of parsed)track.addCue(new VTTCue(cue.from,cue.to,cue.caption));
+   cues=parsed;el("toggle-srt").disabled=false;showSrt(true);el("jump-sub-first").disabled=false;el("jump-sub-last").disabled=false;
+   note("srt-note","已載入 "+cues.length+" 段字幕；時間落在影片範圍內。請試播核對內容與同步；也可隱藏 SRT，比對影片原有字幕。");
+  }catch(e){
+   if(generation!==subGen)return;
+   clearCaptions();srt.value="";note("srt-note",e.message||"字幕讀取失敗。");
+  }
+ });
+ function jump(where){if(video&&Number.isFinite(video.duration))video.currentTime=Math.min(Math.max(0,where),Math.max(0,video.duration-.001));}
+ function jumpCue(c){if(c)jump(c.from+Math.min(.15,(c.to-c.from)/2));}
+ el("jump-start").addEventListener("click",()=>jump(0));
+ el("jump-mid").addEventListener("click",()=>jump((video?.duration||0)/2));
+ el("jump-end").addEventListener("click",()=>jump((video?.duration||0)-Math.min(1,(video?.duration||0)/10)));
+ el("toggle-srt").addEventListener("click",()=>{if(track&&cues.length)showSrt(track.mode!=="showing");});
+ el("jump-sub-first").addEventListener("click",()=>jumpCue(cues[0]));
+ el("jump-sub-last").addEventListener("click",()=>jumpCue(cues.at(-1)));
+ el("clear-preview").addEventListener("click",()=>{clearFilm();mp4.value="";note("video-note","已清除影片與字幕。");mp4.focus();});
+ window.addEventListener("pagehide",clearFilm);
+})();
+</script>
+</body>
+</html>

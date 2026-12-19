@@ -218,3 +218,6 @@
 .post-file-review dl div{padding:7px 9px;border:1px solid var(--line,#d8dfe9);border-radius:6px;background:#fff}
 .post-file-review dt{font-weight:700}.post-file-review dd{margin:3px 0;line-height:1.45}
 @media(min-width:720px){.post-file-review dl{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.post-local-film{padding-top:4px;margin-bottom:8px}.post-local-film iframe{display:block;width:100%;height:735px;margin-top:8px;border:1px solid var(--line,#d8dfe9);border-radius:8px;background:#f7faff}
+@media(min-width:740px){.post-local-film iframe{height:685px}}

@@ -473,7 +473,28 @@ function postProductionReceipt(t){
   :({queued:"等待執行",in_progress:"執行中",waiting:"等待執行"}[run.status]||"執行階段尚未確認");
  return "後製 Run #"+id+"：GitHub 回報"+status+"。";
 }
+let localFilmIdentity="";
+function closeLocalFilm(){
+ const host=$("local-film-host"),button=$("local-film-toggle");
+ if(!host||!button)return;
+ host.replaceChildren();host.hidden=true;
+ button.setAttribute("aria-expanded","false");button.textContent="試播本機 MP4 與 SRT";
+}
+function toggleLocalFilm(){
+ const host=$("local-film-host"),button=$("local-film-toggle");
+ if(!host||!button||!localFilmIdentity||!$("progress-dialog").open)return;
+ if(!host.hidden){closeLocalFilm();return;}
+ const frame=document.createElement("iframe");
+ frame.title="本機成片試播（不會上傳）";
+ frame.setAttribute("sandbox","allow-scripts");
+ frame.referrerPolicy="no-referrer";
+ frame.src="./local-film-review.html?v=20261219-local-film-review";
+ host.replaceChildren(frame);host.hidden=false;
+ button.setAttribute("aria-expanded","true");button.textContent="關閉並清除本機試播";
+}
 function renderProgressSummary(t){
+ const identity=JSON.stringify([t.task_id,t.processing_run_id||null,t.book_profile_id||null]);
+ if(localFilmIdentity!==identity){closeLocalFilm();localFilmIdentity=identity;}
  window.audioPartInspection?.syncTask(t);
  const recovery=recoveryWindow(t);
  const detail=[
@@ -518,6 +539,7 @@ async function pollProgressNow(forceJobs=false){
   queue=latest;renderQueue();
   const task=[...latest.queue,...latest.completed].find(t=>t.task_id===id);
   if(!task){
+   localFilmIdentity="";closeLocalFilm();
    text($("progress-auto-status"),"這項任務已不在佇列，請確認是否已刪除。");
    return;
   }
@@ -1136,10 +1158,11 @@ document.addEventListener("DOMContentLoaded",()=>{
  bind("post-evidence-open","click",()=>{
   const details=$("audio-part-inspection");if(!details)return;details.open=true;details.querySelector("summary")?.focus();
  });
+ bind("local-film-toggle","click",toggleLocalFilm);
  bind("progress-close","click",()=>$("progress-dialog").close());
  bind("progress-refresh-now","click",()=>pollProgressNow(true));
  $("progress-dialog").addEventListener("close",()=>{
-  progressGeneration++;progressTaskId=null;
+  progressGeneration++;progressTaskId=null;localFilmIdentity="";closeLocalFilm();
   if(progressTimer!==null){clearTimeout(progressTimer);progressTimer=null;}
  });bind("edit-cancel","click",()=>{$("edit-dialog").close();editorTaskId=null;});bind("review-cancel","click",()=>{$("review-dialog").close();reviewTaskId=null;});
  bind("publish-immediate","change",renderPublish);bind("publish-scheduled","change",renderPublish);
