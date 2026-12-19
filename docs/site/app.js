@@ -215,7 +215,7 @@ function resetCreateForm(){
  $("chapter-selection-tools").classList.add("hidden");
  $("source").selectedIndex=0;
  text($("book-editor-mode"),"模式：新增小說");text($("parse-status"),"尚未解析章節。");
- renderPublish();notice("已清除表單並切換為新增小說；未更動雲端任務。");
+ renderPublish();renderChapterRange();notice("已清除表單並切換為新增小說；未更動雲端任務。");
 }
 function updateBatchStatus(){
  text($("queue-selected-count"),"已選 "+selectedPending.size+" 本");
@@ -521,7 +521,7 @@ function openEditor(id){
  $("edit-order").value=naturalChapterOrder(task)?"":(task.chapter_order||[]).join(",");
  editCleanerInitial=(task.ad_review?.remove_patterns||task.profile_snapshot?.cleaner_remove_patterns||[]).join("\n");
  $("edit-cleaner").value=editCleanerInitial;
- $("edit-dialog").showModal();
+ renderChapterRange(true);$("edit-dialog").showModal();
  void loadCurrentBookCleaner(task).catch(e=>{
   text($("edit-cleaner-status"),"無法讀取最新書籍設定；保留佇列內的原設定。"+e.message);
  });
@@ -554,8 +554,67 @@ function openReview(id){const task=[...queueTasks(),...(queue?.completed||[])].f
  $("review-dialog").showModal();
 }
 
+// Keep the readable pre-submit summary and the actual payload on the same selection.
+function chapterRangeFields(edit=false){
+ return edit?["edit-start","edit-end","edit-excluded","edit-order","edit-renumber"]:
+  ["start-chapter","end-chapter","excluded","chapter-order","renumber"];
+}
+function chapterRangeInput(edit=false){
+ const [startEl,endEl,excludedEl,orderEl,renumberEl]=chapterRangeFields(edit).map($);
+ const start=startEl.valueAsNumber,end=endEl.valueAsNumber;
+ const fail=(el,message)=>{const error=Error(message);error.field=el;throw error;};
+ if(!Number.isSafeInteger(start)||start<1||start>999999)fail(startEl,"起始位置請填 1～999999 的整數。");
+ if(!Number.isSafeInteger(end)||end<start||end>999999)fail(endEl,"結束位置不得早於起始位置，也不得超過 999999。");
+ const catalog=edit?editorParsedCatalog:parsedCatalog?.catalog_url===$("catalog-url").value.trim()?parsedCatalog:null;
+ const total=catalog?.total_chapters;
+ if(total&&end>total)fail(start>total?startEl:endEl,"已讀取的目錄只有 "+total+" 章，請縮小章節範圍。");
+ let excluded,order;
+ try{excluded=excludedNumbers(excludedEl.value,start,end);}catch(error){fail(excludedEl,error.message);}
+ const count=end-start+1-excluded.length;
+ if(!count)fail(excludedEl,"目前已排除範圍內所有章節。請至少保留一章。");
+ try{order=readOrder(orderEl.value,start,end,excluded);}catch(error){fail(orderEl,error.message);}
+ return {start,end,total,excluded,count,order,renumber:renumberEl.checked};
+}
+function renderChapterRange(edit=false){
+ const box=$(edit?"edit-output-range":"book-output-range");
+ const fields=chapterRangeFields(edit).map($);
+ for(const field of fields)field.removeAttribute("aria-invalid");
+ function set(state,title,detail){
+  box.dataset.state=state;
+  text(box.querySelector("strong"),title);text(box.querySelector("span"),detail);
+ }
+ try{
+  const {start,end,total,excluded,count,order,renumber}=chapterRangeInput(edit);
+  const label=!total?"自訂範圍（目錄章數未確認）":start===1&&end===total&&!excluded.length?
+   "整本（以已讀取的目錄為準）":"選定章節";
+  const numbering=order.length?"按自訂播放順序重新編號":renumber?"從 1 重新編號":"保留目錄索引";
+  set("draft",label+"："+count+" 章",
+   "目錄第 "+start+"～"+end+" 筆｜範圍內排除 "+excluded.length+" 章｜"+numbering+"。"+
+   (total?"":" 實際可取得的章節待雲端核對。")+" 這是選章結果，影片分部須等後製確認。");
+ }catch(error){
+  if(error.field)error.field.setAttribute("aria-invalid","true");
+  set("invalid","章節範圍需要調整",error.message);
+ }
+}
+function requireChapterRange(edit=false){
+ try{return chapterRangeInput(edit);}
+ catch(error){
+  renderChapterRange(edit);
+  if(error.field?.id===(edit?"edit-order":"chapter-order"))error.field.closest("details")?.setAttribute("open","");
+  error.field?.focus();
+  throw error;
+ }
+}
 function excludedNumbers(value,start,end){
- const all=new Set();for(const segment of value.split(/[,，;；\s]+/).filter(Boolean)){const m=segment.match(/^(\d+)(?:-(\d+))?$/);if(!m)throw Error("排除章節格式錯誤："+segment);const a=Number(m[1]),b=Number(m[2]||m[1]);if(b<a||b-a>10000)throw Error("章節範圍不合法："+segment);for(let i=a;i<=b;i++)if(i>=start&&i<=end)all.add(i);}
+ const all=new Set();
+ for(const segment of value.split(/[,，;；\s]+/).filter(Boolean)){
+  const m=segment.match(/^(\d+)(?:-(\d+))?$/);
+  if(!m)throw Error("排除章節格式錯誤："+segment);
+  const a=Number(m[1]),b=Number(m[2]||m[1]);
+  if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<1||b<a||b-a>10000)
+   throw Error("排除章節範圍不合法："+segment);
+  for(let i=Math.max(a,start),last=Math.min(b,end);i<=last;i++)all.add(i);
+ }
  return [...all].sort((a,b)=>a-b);
 }
 function buildTask({url,title,start,end,excluded=[],renumber=false,publishAt=null,identity="",titles={},numbers={},order=[]}){
@@ -642,9 +701,10 @@ function setEditorCatalog(data,requestedUrl){
  if(!Number.isSafeInteger(data.total_chapters)||data.total_chapters<1||
     data.chapter_titles?.length!==data.total_chapters||data.chapter_parts?.length!==data.total_chapters)
   throw Error("目錄章節不完整，無法視覺化編輯");
+ editorParsedCatalog=structuredClone(data);
+ renderChapterRange(true);
  if(Number($("edit-end").value)>data.total_chapters)
   throw Error("已選章節超過最新目錄章數，請先確認章數變化");
- editorParsedCatalog=structuredClone(data);
  text($("edit-catalog-status"),"已載入完整目錄，共 "+data.total_chapters+" 章，可選章、編輯章名與重排。");
  return editorParsedCatalog;
 }
@@ -902,7 +962,9 @@ function saveChapterPicker(){
  const message=chapterPickerMode==="edit"?
   "章節選擇已套用至目前小說編輯表單；按「儲存任務」才會提交 GitHub。":
   "章節選擇已套用到排除清單；加入佇列前仍可調整";
+ const edited=chapterPickerMode==="edit";
  closeChapterPicker();
+ renderChapterRange(edited);
  notice(message);
 }
 function taipeiPreset(days,hours){
@@ -1014,6 +1076,8 @@ document.addEventListener("DOMContentLoaded",()=>{
  bind("book-form-reset","click",resetCreateForm);
  bind("rank-copy","click",copyRankingUrls);
  loadRanking();
- bind("catalog-url","input",()=>{parsedCatalog=null;$("catalog-preview").classList.add("hidden");$("chapter-selection-tools").classList.add("hidden");});
+ for(const edit of [false,true])for(const id of chapterRangeFields(edit))bind(id,"input",()=>renderChapterRange(edit));
+ bind("catalog-url","input",()=>{parsedCatalog=null;$("catalog-preview").classList.add("hidden");$("chapter-selection-tools").classList.add("hidden");renderChapterRange();});
+ renderChapterRange();
  refresh();
 });

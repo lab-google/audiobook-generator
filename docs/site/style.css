@@ -198,3 +198,11 @@
 
 .audio-part-card dd[data-tone="recorded"]{color:#17624c}
 .audio-part-card dd[data-tone="review"]{color:#8a321c;font-weight:700}
+
+/* A draft is never a measured runtime or a confirmed Part count. */
+.chapter-output-range{margin:10px 0 16px;padding:12px;border:1px solid #becfef;border-radius:10px;background:#f3f7ff;color:#2a4777;font-size:13px;line-height:1.5;overflow-wrap:anywhere;}
+.form-grid .chapter-output-range{grid-column:1/-1;margin:0;}
+.chapter-output-range strong,.chapter-output-range span{display:block;}
+.chapter-output-range strong{font-size:14px;margin-bottom:4px;}
+.chapter-output-range[data-state="invalid"]{background:#fff3ef;border-color:#e8b9ac;color:#792e21;}
+#book-form [aria-invalid="true"],#edit-form [aria-invalid="true"]{border-color:#b95543;}

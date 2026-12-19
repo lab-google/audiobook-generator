@@ -416,16 +416,14 @@
  window.saveEditor=async function(e){
   e.preventDefault();const id=editorTaskId,t=queueTasks().find(t=>t.task_id===id);
   if(!t||!canEditTask(t))throw Error("此任務正在執行或已經變更，無法編輯");
-  const start=Number($("edit-start").value),end=Number($("edit-end").value);
-  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<1||end<start)throw Error("章節範圍無效");
-  const excluded=excludedNumbers($("edit-excluded").value,start,end);
+  const {start,end,excluded,renumber,order}=requireChapterRange(true);
   const changes={
    book_title:$("edit-name").value.trim(),start_chapter:start,end_chapter:end,
-   excluded_chapters:excluded,renumber_selected:$("edit-renumber").checked,
+   excluded_chapters:excluded,renumber_selected:renumber,
    publish_at:publishValue($("edit-publish").value),
    chapter_title_overrides:readOverrides($("edit-titles").value,start,end),
    chapter_normalized_number_overrides:readOverrides($("edit-numbers").value,start,end,true),
-   chapter_order:readOrder($("edit-order").value,start,end,excluded),
+   chapter_order:order,
    duplicate_detection:{
      use_normalized_number:$("edit-duplicate-number").checked,
      use_chapter_name:$("edit-duplicate-name").checked,
@@ -463,17 +461,14 @@
  window.submitBook=async function(e){
   e.preventDefault();const url=$("catalog-url").value.trim(),src=getSource(url);
   if($("source").value!==src.id)throw Error("來源網站與網址不一致");
-  const start=Number($("start-chapter").value),end=Number($("end-chapter").value);
-  if(parsedCatalog&&parsedCatalog.catalog_url===url&&end>parsedCatalog.total_chapters)
-   throw Error("結束章節超過實際目錄");
-  const excluded=excludedNumbers($("excluded").value,start,end);
+  const {start,end,excluded,renumber,order}=requireChapterRange();
   const task=buildTask({
    url,title:$("book-title").value,start,end,excluded,
-   renumber:$("renumber").checked,
+   renumber,
    publishAt:$("publish-scheduled").checked?publishValue($("publish-at").value):null,
    titles:readOverrides($("title-overrides").value,start,end),
    numbers:readOverrides($("number-overrides").value,start,end,true),
-   order:readOrder($("chapter-order").value,start,end,excluded)
+   order
   });
   task.duplicate_detection={use_normalized_number:$("duplicate-number").checked,
    use_chapter_name:$("duplicate-name").checked,use_number_and_name:$("duplicate-pair").checked};
@@ -578,6 +573,7 @@
   box.append(ul);box.classList.remove("hidden");
   $("chapter-selection-tools").classList.remove("hidden");
   text($("parse-status"),"完整目錄解析成功，共 "+data.total_chapters+" 章");
+  renderChapterRange();
  }
  window.loadEditCatalog=async function(){
   const task=queueTasks().find(t=>t.task_id===editorTaskId);
