@@ -128,7 +128,7 @@ def test_public_read_only_progress_does_not_require_browser_token():
     html=(ROOT/"docs/site/index.html").read_text(encoding="utf-8")
     assert 'div.append(makeBtn("進度",showProgress,task.task_id,false,false));' in js
     assert 'function makeBtn(label,action,id,disabled=false)' in js
-    assert 'async function renderRunJobDetails(task)' in js
+    assert 'async function renderRunJobDetails(task,refreshArtifacts=true)' in js
     assert 'id="progress-jobs"' in html
 
 
@@ -244,7 +244,7 @@ def test_no_legacy_pat_or_direct_github_writes_remain_in_pages():
     # The direct-use development workspace sends no browser credential.
     # Pages must never ship a GitHub PAT or write directly to GitHub.
     assert "ghp_" not in js and "github_pat_" not in js and "GITHUB_TOKEN" not in js
-    assert 'fetch(endpoint,{cache:"no-store"})' in js
+    assert 'fetch(url,{cache:"no-store",credentials:"omit",signal:controller.signal})' in js
     assert "api.github.com/repos/" not in js or 'const REPO=' in js
     assert 'id="token"' not in html
     assert "async function mutate(" not in js

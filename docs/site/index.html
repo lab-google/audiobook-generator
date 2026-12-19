@@ -18,13 +18,14 @@
 <div class="sidebar-bottom"><small>GitHub Actions 雲端工作流程</small><small>小說來源：9 個網站</small><small>無需登入或輸入 Token</small></div>
 </aside>
 <main class="main">
-<header class="topbar"><div><h1 id="page-title">製作總覽</h1><p class="muted" id="page-subtitle">同步 GitHub 雲端佇列與製作進度</p></div><div class="toolbar"><span id="connection-pill" class="pill">尚未連線</span><button id="audio-operations-show" type="button" class="secondary">操作狀態</button><button type="button" id="refresh-btn" class="secondary">立即同步</button></div></header>
+<header class="topbar"><div><h1 id="page-title">製作總覽</h1><p class="muted" id="page-subtitle">同步 GitHub 雲端佇列與製作進度</p></div><div class="toolbar"><span id="connection-pill" class="pill" role="status">正在讀取公開佇列…</span><button id="audio-operations-show" type="button" class="secondary">操作狀態</button><button type="button" id="refresh-btn" class="secondary">立即同步</button></div></header>
+<p id="queue-sync-note" role="status" class="notice hidden"></p>
 <div id="message" role="status" aria-live="polite" class="notice hidden"></div>
 
 <section id="overview" class="tab active">
 <section id="production-guide" aria-labelledby="guide-heading">
   <div class="guide-heading"><div><p class="guide-kicker">製作工作台</p><h2 id="guide-heading">這本書，下一步做什麼？</h2></div>
-  <label for="guide-book">選擇作品<select id="guide-book"><option value="">尚未選擇作品</option></select></label></div>
+  <label for="guide-book">選擇作品<select id="guide-book" disabled><option value="">正在讀取作品…</option></select></label></div>
   <div class="guide-step"><div aria-live="polite" aria-atomic="true"><strong id="guide-phase">從一本書開始</strong>
   <p id="guide-advice">有來源網址就能先預覽目錄，還不會啟動製作。</p></div>
   <button id="guide-next" type="button">新增一本小說</button></div>
@@ -328,5 +329,5 @@
 <footer>資料由 GitHub API 即時讀取；GitHub Pages 不會在瀏覽器執行 Python、TTS 或影片轉檔。</footer>
 </main>
 </div>
-<script src="./app.js?v=20261219-production-guide" defer></script><script src="./production-guide.js?v=20261219-guide" defer></script><script src="./bridge.js?v=20261201-manual-preview-01" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261130-audio-github-only-01" defer></script><script src="./review-inspector.js?v=20261201-manual-preview-01" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
+<script src="./app.js?v=20261219-queue-recovery" defer></script><script src="./production-guide.js?v=20261219-queue-recovery" defer></script><script src="./bridge.js?v=20261201-manual-preview-01" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261130-audio-github-only-01" defer></script><script src="./review-inspector.js?v=20261201-manual-preview-01" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
 </body></html>

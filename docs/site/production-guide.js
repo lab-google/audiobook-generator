@@ -29,7 +29,10 @@
   }
   function syncTasks() {
     const select=el("guide-book"); if (!select) return;
-    const options=[new Option("尚未選擇作品","")];
+    const count=queueTasks().length+done().length;
+    const placeholder=!queue?(queueLoadProblem?"讀取失敗，尚未取得作品":"正在讀取作品…"):(count?"選擇一本作品":"目前沒有作品");
+    const options=[new Option(placeholder,"")];
+    select.disabled=!queue || !count;
     for(const t of [...queueTasks(), ...done()]) options.push(new Option(`${t.book_title || "待解析"} · ${statusName(t.status)}`,t.task_id));
     select.replaceChildren(...options);
   }

@@ -33,16 +33,34 @@ async function request(path,options={}){
  const type=response.headers.get("content-type")||"";
  return type.includes("json")?response.json():response;
 }
-async function readQueue(){
-  // Read the public queue without consuming GitHub's unauthenticated REST quota.
-  const url="https://raw.githubusercontent.com/"+REPO+"/"+QUEUE_BRANCH+"/"+QUEUE_PATH+
-    "?_="+Date.now();
-  const response=await fetch(url,{cache:"no-store"});
-  if(!response.ok)throw Error("公開佇列讀取失敗 HTTP "+response.status);
-  const data=await response.json();
-  if(!Array.isArray(data.queue)||!Array.isArray(data.completed)||
-     !Number.isSafeInteger(data.revision))throw Error("GitHub 佇列內容不完整");
-  return {data,sha:null};
+let queueReadFlight=null, refreshFlight=null, firstQueueRetry=null, queueLoadProblem="";
+function readQueue(){
+ // All pollers share one read. This is the same public, credential-free
+ // endpoint; one slow transfer must not start more transfers or erase state.
+ if(queueReadFlight)return queueReadFlight;
+ queueReadFlight=(async()=>{
+  const url="https://raw.githubusercontent.com/"+REPO+"/"+QUEUE_BRANCH+"/"+QUEUE_PATH+"?_="+Date.now();
+  const seen=queue, controller=new AbortController(), timer=setTimeout(()=>controller.abort(),75000);
+  try{
+   const response=await fetch(url,{cache:"no-store",credentials:"omit",signal:controller.signal});
+   if(!response.ok)throw Error("公開佇列 HTTP "+response.status);
+   const data=await response.json();
+   if(!Array.isArray(data.queue)||!Array.isArray(data.completed)||!Number.isSafeInteger(data.revision))
+    throw Error("公開佇列內容不完整");
+   if(queue && (data.revision<queue.revision || (data.revision===queue.revision &&
+      (seen!==queue || Date.parse(data.updated_at)<Date.parse(queue.updated_at)))))
+    throw Error("略過比目前舊的佇列版本");
+   return {data,sha:null};
+  }catch(e){
+   if(controller.signal.aborted)throw Error("讀取公開佇列逾時");
+   throw e;
+  }finally{clearTimeout(timer);}
+ })().finally(()=>{queueReadFlight=null;});
+ return queueReadFlight;
+}
+function queueConnection(label,ok=false,detail=""){
+ const pill=$("connection-pill");text(pill,label);pill.className=ok?"pill ok":"pill";
+ const note=$("queue-sync-note");text(note,detail);note.classList.toggle("hidden",!detail);
 }
 function queueTasks(){return Array.isArray(queue?.queue)?queue.queue:[];}
 /* Show a submitted book immediately without pretending GitHub has already accepted it. */
@@ -199,36 +217,54 @@ let guiVerification=new Map();
  window.audioProductionGuide?.syncTasks();
  renderGuiVerification();updateBatchStatus();
 }
-async function refresh(){
- try{const res=await readQueue();queue=res.data;queueSha=res.sha;renderQueue();
-  try{const data=await request("/actions/runs?per_page=35");latestRuns=data.workflow_runs||[];renderRuns();renderGuiVerification();}catch(error){latestRuns=[];renderRuns();renderGuiVerification();/* Optional Actions listing must not hide a valid queue. */}
-  renderRanking();
-  $("connection-pill").textContent="雲端已同步";$("connection-pill").className="pill ok";
- }catch(e){notice("同步失敗："+e.message,"error");}
+function refresh(allowFastRetry=true){
+ if(refreshFlight)return refreshFlight;
+ if(firstQueueRetry!==null){clearTimeout(firstQueueRetry);firstQueueRetry=null;}
+ if(!queue){queueLoadProblem="";queueConnection("正在讀取公開佇列…");window.audioProductionGuide?.syncTasks();}
+ const slowFirst=!queue?setTimeout(()=>{
+  if(!queue)queueConnection("仍在讀取公開佇列…",false,"作品尚未載入，不代表沒有作品。你可以先開啟新增頁。");
+ },8000):null;
+ refreshFlight=(async()=>{
+  try{
+   const res=await readQueue();queue=res.data;queueSha=res.sha;queueLoadProblem="";renderQueue();
+   // The run list is optional and can be slower than the queue.
+   queueConnection("雲端已同步",true);
+   try{const data=await request("/actions/runs?per_page=35");latestRuns=data.workflow_runs||[];renderRuns();renderGuiVerification();}
+   catch(error){latestRuns=[];renderRuns();renderGuiVerification();}
+   renderRanking();return true;
+  }catch(e){
+   queueLoadProblem=e.message;queueConnection(queue?"顯示上次同步，請重試":"佇列未載入，將再試",false,
+    e.message+"；會自動再試，也可按「立即同步」。");
+   if(!queue)window.audioProductionGuide?.syncTasks();
+   if(!queue && allowFastRetry!==false){
+    firstQueueRetry=setTimeout(()=>{firstQueueRetry=null;
+     if(!queue&&!document.hidden&&!document.querySelector("dialog[open]"))void refresh(false);
+    },3000);
+   }
+   return false;
+  }
+ })().finally(()=>{clearTimeout(slowFirst);refreshFlight=null;});
+ return refreshFlight;
 }
 let overviewPollInFlight=false;
 async function syncOverviewQueue(){
- if(!queue||document.hidden||document.querySelector("dialog[open]")||overviewPollInFlight)
-  return false;
+ if(document.hidden||document.querySelector("dialog[open]")||overviewPollInFlight)return false;
+ if(!queue)return refresh(false);
  overviewPollInFlight=true;
  try{
-  const url="https://raw.githubusercontent.com/"+REPO+"/"+QUEUE_BRANCH+"/"+QUEUE_PATH+
-   "?_="+Date.now();
-  const response=await fetch(url,{cache:"no-store"});
-  if(!response.ok)throw Error("HTTP "+response.status);
-  const latest=await response.json();
-  if(!Array.isArray(latest.queue)||!Array.isArray(latest.completed)||
-     !Number.isSafeInteger(latest.revision))throw Error("Invalid AUDIO queue payload");
+  const {data:latest}=await readQueue();
   if(document.hidden||document.querySelector("dialog[open]"))return false;
   if(latest.revision>Number(queue.revision||0) ||
      JSON.stringify(latest.queue)!==JSON.stringify(queue.queue) ||
      JSON.stringify(latest.completed)!==JSON.stringify(queue.completed)){
    // Queue stage reconciliation in older versions didn't always bump revision.
-   queue=latest;queueSha=null;renderQueue();
+   queue=latest;queueSha=null;queueLoadProblem="";renderQueue();queueConnection("雲端已同步",true);
    return true;
   }
+  queueLoadProblem="";queueConnection("雲端已同步",true);
   return false;
  }catch(error){
+  queueConnection("顯示上次同步，請重試");
   // The user's manual refresh button remains available. A brief CDN outage
   // must not overwrite the live page with a misleading empty queue.
   return false;
@@ -312,13 +348,7 @@ async function pollProgressNow(forceJobs=false){
  try{
   // Public read-only raw JSON avoids burning GitHub unauthenticated REST quota
   // every 15 seconds. Secrets and mutation operations stay in GitHub Actions.
-  const url="https://raw.githubusercontent.com/"+REPO+"/"+QUEUE_BRANCH+"/"+QUEUE_PATH+
-   "?_="+Date.now();
-  const response=await fetch(url,{cache:"no-store"});
-  if(!response.ok)throw Error("GitHub 佇列讀取 HTTP "+response.status);
-  const latest=await response.json();
-  if(!Array.isArray(latest.queue)||!Array.isArray(latest.completed))
-   throw Error("雲端佇列內容不完整");
+  const {data:latest}=await readQueue();
   if(generation!==progressGeneration||!$("progress-dialog").open)return;
   queue=latest;renderQueue();
   const task=[...latest.queue,...latest.completed].find(t=>t.task_id===id);
