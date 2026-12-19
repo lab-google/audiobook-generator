@@ -21,6 +21,16 @@
   }
   return typeof state?.status==="string"&&Object.hasOwn(labels,state.status)?labels[state.status]:"沒有紀錄";
  }
+ // Compress only consecutive values in producer order. A gap stays visible.
+ function chapterSpans(ids){
+  const groups=[];
+  for(const id of ids){
+   const last=groups.at(-1);
+   if(last&&id===last[1]+1)last[1]=id;
+   else groups.push([id,id]);
+  }
+  return groups.map(([a,b])=>a===b?String(a):a+"–"+b);
+ }
  async function inspectLedger(data,expected){
   if(!object(data)||data.schema_version!==2||data.plan_status!=="locked")throw Error("此檔不是已鎖定的逐部製作紀錄。");
   if(!expected?.task||!expected.run||data.task_id!==expected.task||run(data.execution_run_id)!==expected.run)
@@ -49,7 +59,8 @@
   if(Array.from(digest,b=>b.toString(16).padStart(2,"0")).join("")!==data.plan_fingerprint)
    throw Error("分部規劃與檔案指紋不一致，未顯示結果。");
   return plan.map(p=>({
-   number:p.part_num,start:p.start_chap,end:p.end_chap,chapters:p.chapters.length,missing:p.source_missing_chapters,
+   number:p.part_num,start:p.start_chap,end:p.end_chap,chapters:p.chapters.length,chapterSpans:chapterSpans(p.chapters),
+   missing:p.source_missing_chapters,
    stages:stageColumns.map(([key,title])=>[title,stageStatus(data.parts[String(p.part_num)],key)])
   }));
  }
@@ -79,6 +90,16 @@
    const note=root.document.createElement("p");note.textContent="規劃 "+row.chapters+" 章"+
      (row.missing.length?"；另有 "+row.missing.length+" 章來源缺漏（不算完成）":"");
    card.append(note);
+   const included=root.document.createElement("p");included.className="audio-part-included";
+   const spans=row.chapterSpans;
+   included.textContent="規劃的章節："+spans.slice(0,18).join("、")+(spans.length>18?"…":"");
+   card.append(included);
+   if(spans.length>18){
+    const detail=root.document.createElement("details"),label=root.document.createElement("summary"),full=root.document.createElement("p");
+    label.textContent="查看完整 "+row.chapters+" 章清單";
+    detail.append(label,full);card.append(detail);
+    detail.addEventListener("toggle",()=>{if(detail.open&&!full.textContent)full.textContent=spans.join("、");});
+   }
    const cells=root.document.createElement("dl");
    for(const [name,state] of row.stages){
     const dt=root.document.createElement("dt"),dd=root.document.createElement("dd");
