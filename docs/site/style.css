@@ -239,3 +239,11 @@
 .dispatch-preview dt{font-weight:700}
 .dispatch-preview dd{margin:0}
 .dispatch-preview[hidden],.dispatch-preview dl[hidden]{display:none}
+
+.portable-draft{border:1px solid var(--line,#ccd9e6);border-radius:10px;padding:10px 13px;margin-top:11px}
+.portable-draft summary{font-weight:700;cursor:pointer}
+.portable-draft p{margin:8px 0}
+.portable-draft label{min-width:0;flex:1 1 210px}
+.portable-draft input[type=file]{max-width:100%;display:block}
+.portable-draft [data-state=error]{color:var(--danger,#a22626)}
+#portable-draft-status:empty{display:none}

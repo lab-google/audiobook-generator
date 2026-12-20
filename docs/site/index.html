@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>AUDIO · 有聲小說製作平台</title>
-<link rel="stylesheet" href="./style.css?v=20261220-dispatch-preview">
+<link rel="stylesheet" href="./style.css?v=20261220-portable-draft">
 </head>
 <body>
 <div class="layout">
@@ -129,6 +129,13 @@
 <label class="wide">自訂原始章號（每行：索引 | 章號；例如 1 | 1.5）<textarea id="number-overrides" rows="3" placeholder="1 | 1.5"></textarea></label>
 <label class="wide">章節播放順序（可留空；若填寫須列出選定範圍內所有未排除章節）<textarea id="chapter-order" aria-describedby="book-output-range" rows="2" placeholder="3,1,2,4,5"></textarea></label>
 </div></details>
+<details id="portable-draft" class="portable-draft">
+<summary>保存或還原未送出的設定</summary>
+<p class="muted" id="portable-draft-note">草稿只含這個表單，可帶到另一個瀏覽器。讀檔只填回設定，不會解析網站、恢復工作或送出。</p>
+<div class="inline-actions"><button type="button" class="secondary" id="portable-draft-download">下載本機草稿 JSON</button>
+<label for="portable-draft-file">還原草稿 <input id="portable-draft-file" type="file" accept=".json,application/json" aria-describedby="portable-draft-note"></label></div>
+<p id="portable-draft-status" role="status" aria-live="polite"></p>
+</details>
 <section class="dispatch-preview" id="dispatch-preview" aria-labelledby="dispatch-preview-title" hidden>
 <h3 id="dispatch-preview-title">這次準備送出的設定</h3>
 <p id="dispatch-preview-status" role="status" aria-live="polite"></p>
@@ -380,5 +387,5 @@
 <footer>資料由 GitHub API 即時讀取；GitHub Pages 不會在瀏覽器執行 Python、TTS 或影片轉檔。</footer>
 </main>
 </div>
-<script src="./app.js?v=20261220-dispatch-preview" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./artifact-zip-review.js?v=20261220-local-artifact-proof" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261220-dispatch-preview" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
+<script src="./app.js?v=20261220-dispatch-preview" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./artifact-zip-review.js?v=20261220-local-artifact-proof" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261220-dispatch-preview" defer></script><script src="./portable-draft.js?v=20261220-portable-draft" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
 </body></html>
