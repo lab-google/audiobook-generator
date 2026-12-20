@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BmNcIq4MxzCcKw2uMpbwNBGP7TQpIfm2uK1G7+RLXCg='; style-src 'sha256-v0rYfrIGFFe3B/7EJSQeMGO0FY7jwUu9/ErDlolPmj4='; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P+cgiDHeRpEcnd01d2dzoVSs08LntyGxijmyOf4YJCY='; style-src 'sha256-DXHqHXMh37zq5pZ/yvcVT7JS7tsnhdtgKJ49geD0I+Q='; connect-src 'none'; media-src blob:; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>本機 ZIP 核對</title>
 <style>
 :root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.55 system-ui,sans-serif}
@@ -14,6 +14,8 @@ p{margin:6px 0}small{color:#425a72}label{font-weight:650}input{font:inherit;widt
 #verification-status{border-left:4px solid #8ca4be;padding:6px 8px;background:white;font-weight:550}
 #verification-status[data-state=matched]{border-color:#29855f;color:#176142}
 #verification-status[data-state=refused]{border-color:#9e3829;color:#852e23}
+#sample-player video{display:block;width:100%;max-height:315px;background:#102338;border-radius:7px}
+#sample-player{margin-top:12px;padding-top:9px;border-top:1px solid #ccdce9}
 </style>
 </head>
 <body>
@@ -24,18 +26,149 @@ p{margin:6px 0}small{color:#425a72}label{font-weight:650}input{font:inherit;widt
 <label for="archive-file">選擇手上的原始 ZIP</label>
 <input id="archive-file" type="file" accept=".zip,application/zip" disabled>
 <p id="verification-status" role="status">還沒選擇檔案。</p>
+<section id="sample-player" hidden aria-labelledby="sample-result">
+<h2 id="sample-result">這份 ZIP 內的原創樣片</h2>
+<p id="sample-media-summary"></p>
+<video id="sample-video" controls playsinline preload="metadata" disablepictureinpicture disableremoteplayback aria-label="已核對的原創樣片"></video>
+</section>
+<p id="sample-notice" role="status"></p>
 </main>
 <script>
 "use strict";
 (() => {
+ const $=id=>document.getElementById(id);
  const file=document.getElementById("archive-file");
  const status=document.getElementById("verification-status");
  const context=document.getElementById("archive-reference");
  const limit=64*1024*1024;
+ const sample=$("sample-player"), video=$("sample-video"), sampleNote=$("sample-notice");
+ const expectedFiles={"preview.mp4":24*1024*1024,"captions.srt":256*1024,
+  "receipt.json":16384,"publication-plan.txt":65536,"thumbnail.jpg":2*1024*1024};
+ const decoder=new TextDecoder("utf-8",{fatal:true});
+ const sha=/^[0-9a-f]{64}$/;
+ let mediaURLs=[];
+
  const origin=new URL(location.href).origin;
  let reference=null,generation=0;
  const id=x=>typeof x==="string"&&/^[1-9]\d{0,15}$/.test(x)&&Number.isSafeInteger(Number(x));
  function show(value,state=""){status.textContent=value;status.dataset.state=state;}
+ function resetSample(){
+  sample.hidden=true;sampleNote.textContent="";
+  video.pause();video.removeAttribute("src");video.replaceChildren();video.load();
+  for(const ref of mediaURLs)URL.revokeObjectURL(ref);
+  mediaURLs=[];
+ }
+ async function hashBytes(value){
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256",value))]
+   .map(byte=>byte.toString(16).padStart(2,"0")).join("");
+ }
+ function archiveEntries(bytes){
+  const data=new DataView(bytes);
+  const fail=()=>{throw Error("樣片 ZIP 結構未受支援，未開啟影片。");};
+  const last=data.byteLength-22;
+  if(last<0||data.getUint32(last,true)!==0x06054b50||data.getUint16(last+20,true)!==0||
+     data.getUint16(last+4,true)!==0||data.getUint16(last+6,true)!==0||
+     data.getUint16(last+8,true)!==5||data.getUint16(last+10,true)!==5)fail();
+  const offset=data.getUint32(last+16,true),size=data.getUint32(last+12,true);
+  if(offset+size!==last||offset>last)fail();
+  const entries={},spans=[];
+  let cursor=offset;
+  for(let i=0;i<5;i++){
+   if(cursor+46>last||data.getUint32(cursor,true)!==0x02014b50)fail();
+   const flags=data.getUint16(cursor+8,true),method=data.getUint16(cursor+10,true);
+   const packed=data.getUint32(cursor+20,true),length=data.getUint32(cursor+24,true);
+   const fn=data.getUint16(cursor+28,true),ext=data.getUint16(cursor+30,true),desc=data.getUint16(cursor+32,true);
+   const loc=data.getUint32(cursor+42,true), next=cursor+46+fn+ext+desc;
+   if(next>last||(flags&~0x808)!==0||![0,8].includes(method)||!packed||!length||
+      data.getUint16(cursor+34,true)!==0||loc+30>offset)fail();
+   const name=decoder.decode(new Uint8Array(bytes,cursor+46,fn));
+   if(!Object.hasOwn(expectedFiles,name)||Object.hasOwn(entries,name)||length>expectedFiles[name])fail();
+   if(data.getUint32(loc,true)!==0x04034b50||data.getUint16(loc+6,true)!==flags||
+      data.getUint16(loc+8,true)!==method||data.getUint16(loc+26,true)!==fn||loc+30+fn>offset||
+      decoder.decode(new Uint8Array(bytes,loc+30,fn))!==name)fail();
+   const begin=loc+30+fn+data.getUint16(loc+28,true),end=begin+packed;
+   if(end>offset||(method===0&&packed!==length))fail();
+   spans.push([loc,end]);entries[name]={begin,end,length,method};cursor=next;
+  }
+  spans.sort((a,b)=>a[0]-b[0]);
+  if(cursor!==last||spans[0][0]!==0||spans.some((span,i)=>i&&span[0]<spans[i-1][1]))fail();
+  return entries;
+ }
+ async function expand(bytes,entry){
+  const view=new Uint8Array(bytes,entry.begin,entry.end-entry.begin);
+  if(entry.method===0)return view;
+  if(typeof DecompressionStream!=="function")throw Error("瀏覽器不能在本機解開這種樣片 ZIP。");
+  let pos=0;
+  const out=new Uint8Array(entry.length);
+  const stream=new Blob([view]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  try{
+   for(;;){
+    const chunk=await stream.read();
+    if(chunk.done)break;
+    if(pos+chunk.value.length>out.length)throw Error("樣片資料超出紀錄的大小。");
+    out.set(chunk.value,pos);pos+=chunk.value.length;
+   }
+  }finally{await stream.cancel().catch(()=>{});}
+  if(pos!==out.length)throw Error("樣片資料不完整。");
+  return out;
+ }
+ function srtTrack(raw,duration){
+  const s=decoder.decode(raw).trim().replace(/\r\n/g,"\n"),conversions=[];
+  let previous=-1;
+  const ms=x=>{const p=x.match(/\d+/g).map(Number);return ((p[0]*60+p[1])*60+p[2])*1000+p[3];};
+  for(const cue of s.split(/\n\s*\n/)){
+   const [order,timing,...lines]=cue.split("\n");
+   const m=/^(\d{2}:[0-5]\d:[0-5]\d,\d{3}) --> (\d{2}:[0-5]\d:[0-5]\d,\d{3})$/.exec(timing||"");
+   if(Number(order)!==conversions.length+1||!m||!lines.length||ms(m[2])<=ms(m[1])||ms(m[1])<previous||ms(m[2])>(duration+0.25)*1000)
+    throw Error("樣片字幕格式或時間順序不符。");
+   previous=ms(m[2]);
+   const rendered=lines.join("\n").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+   conversions.push(timing.replaceAll(",",".")+"\n"+rendered);
+  }
+  if(!conversions.length||conversions.length>500)throw Error("樣片字幕數量不符。");
+  return {track:"WEBVTT\n\n"+conversions.join("\n\n")+"\n",cues:conversions.length};
+ }
+ async function openOriginalSample(bytes,mark){
+  const entries=archiveEntries(bytes);
+  const receipt=JSON.parse(decoder.decode(await expand(bytes,entries["receipt.json"])));
+  const dur=Number(receipt?.media?.format?.duration),streams=receipt?.media?.streams;
+  const raster=Array.isArray(streams)?streams.find(el=>el?.codec_type==="video"):null;
+  if(receipt?.schema!==1||typeof receipt.fixture!=="string"||!/^original-[a-z0-9-]+$/.test(receipt.fixture)||
+     receipt.upload_attempted!==false||receipt.chapter_count!==2||!Number.isFinite(dur)||dur<1||dur>600||
+     !Array.isArray(streams)||streams.length!==2||raster?.codec_name!=="h264"||raster.width!==1280||raster.height!==720||
+     !streams.some(el=>el?.codec_type==="audio"&&el.codec_name==="aac"))
+   throw Error("沒有符合原創樣片規格的產物紀錄。");
+  const kept={};
+  for(const name of Object.keys(expectedFiles).filter(s=>s!=="receipt.json")){
+   const expected=receipt.sha256?.[name];
+   if(typeof expected!=="string"||!sha.test(expected))throw Error("樣片的內部檔案指紋不完整。");
+   const bytesInside=await expand(bytes,entries[name]);
+   if(await hashBytes(bytesInside)!==expected)throw Error("樣片內部檔案與這次產物紀錄不符。");
+   if(name==="preview.mp4"||name==="captions.srt")kept[name]=bytesInside;
+  }
+  if(mark!==generation)return;
+  if(reference.expires<=Date.now())throw Error("附件資料已過期，請重新查驗。");
+  const subtitles=srtTrack(kept["captions.srt"],dur);
+  const film=URL.createObjectURL(new Blob([kept["preview.mp4"]],{type:"video/mp4"}));
+  const vtt=URL.createObjectURL(new Blob([subtitles.track],{type:"text/vtt"}));
+  mediaURLs=[film,vtt];
+  const track=document.createElement("track");
+  track.kind="captions";track.srclang="en";track.label="SRT 字幕（可選）";track.src=vtt;video.append(track);
+  const metadata=()=>{if(mark!==generation)return;
+   if(!Number.isFinite(video.duration)||Math.abs(video.duration-dur)>0.25||video.videoWidth!==1280||video.videoHeight!==720){
+    resetSample();sampleNote.textContent="本機解碼結果與產物紀錄不同，沒有開啟試播。";return;
+   }
+   sample.hidden=false;
+   $("sample-media-summary").textContent="原創 "+receipt.chapter_count+" 章｜"+dur.toFixed(3)+" 秒｜"
+    +subtitles.cues+" 段字幕。可試播與跳轉；不是正式全書或上傳證明。";
+   sampleNote.textContent="MP4、SRT、縮圖及說明檔指紋一致。只有這份原始 ZIP 內的樣片在本機播放。";
+  };
+  video.addEventListener("loadedmetadata",metadata,{once:true});
+  video.addEventListener("error",()=>{if(mark!==generation)return;
+   resetSample();sampleNote.textContent="此瀏覽器無法解碼這份樣片。ZIP 身分核對不受影響。";
+  },{once:true});
+  video.src=film;
+ }
  function receive(event){
   if(reference||parent===self||event.source!==parent||event.origin!==origin||event.data?.type!=="audio-artifact-reference-v1")return;
   const data=event.data.reference;
@@ -49,6 +182,7 @@ p{margin:6px 0}small{color:#425a72}label{font-weight:650}input{font:inherit;widt
  window.addEventListener("message",receive);
  file.addEventListener("change",async()=>{
   const selected=file.files?.[0],mark=++generation;
+  resetSample();
   if(!selected||!reference){show("還沒選擇檔案。");return;}
   if(reference.expires<=Date.now()){show("附件資料已過期，請在工作台重新整理後再查。","refused");return;}
   if(!/\.zip$/i.test(selected.name)||selected.size!==reference.size||selected.size>limit){
@@ -67,10 +201,15 @@ p{margin:6px 0}small{color:#425a72}label{font-weight:650}input{font:inherit;widt
    const hash=Array.from(calculated,x=>x.toString(16).padStart(2,"0")).join("");
    if(hash!==reference.digest)throw Error("SHA‑256 不符：即使大小相同，也不是這次執行的原始 ZIP。");
    show("本機原始 ZIP 與這次附件相符。只確認 ZIP 的位元組，不代表影片已製作或發布。","matched");
+   if(reference.format==="audio-original-preview-v1"){
+    sampleNote.textContent="正在核對 ZIP 內的原創片、字幕與產物紀錄…";
+    try{await openOriginalSample(bytes,mark);}
+    catch(error){if(mark===generation)sampleNote.textContent=error.message||"內部產物不符，未開啟試播。";}
+   }
   }catch(error){if(mark===generation){file.value="";show(error.message||"本機檔案讀取失敗。","refused");}}
   finally{if(mark===generation)file.disabled=false;}
  });
- window.addEventListener("pagehide",()=>{++generation;file.value="";});
+ window.addEventListener("pagehide",()=>{++generation;file.value="";resetSample();});
 })();
 </script>
 </body>

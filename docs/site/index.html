@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>AUDIO · 有聲小說製作平台</title>
-<link rel="stylesheet" href="./style.css?v=20261220-portable-draft">
+<link rel="stylesheet" href="./style.css?v=20261220-original-sample-player">
 </head>
 <body>
 <div class="layout">
@@ -162,6 +162,14 @@
 </section>
 <section id="runs" class="tab">
 <div class="section-head"><div><h2>GitHub Actions 製作紀錄</h2><p>查看 TXT、Gemini 封面、影片製作、排程與部署的工作結果。</p></div><span class="muted">執行結果直接顯示於本頁</span></div>
+<details id="sample-proof" class="archive-proof">
+<summary>查驗既有原創樣片（只讀、不上傳）</summary>
+<p class="muted">只有原創不上傳流程確實產出的樣片可用。查閱不會發工作，也不能當作正式全書的成品證明。</p>
+<div class="inline-actions"><label for="sample-proof-run">原創樣片的 Run 編號 <input id="sample-proof-run" type="text" inputmode="numeric" maxlength="16" autocomplete="off"></label>
+<button id="sample-proof-read" type="button" class="secondary">讀取樣片附件資料</button></div>
+<p id="sample-proof-status" role="status" aria-live="polite">輸入既有 Run 編號即可唯讀查驗。</p>
+<div id="sample-proof-host" hidden></div>
+</details>
 <div class="table-wrap"><table><thead><tr><th>執行項目</th><th>觸發時間</th><th>狀態</th><th>連結</th></tr></thead><tbody id="runs-body"><tr><td colspan="4" class="empty">尚未載入</td></tr></tbody></table></div>
 <section class="form-card cloud-log-panel">
 <div class="section-head"><div><h3>雲端執行日誌（站內即時狀態）</h3>
@@ -387,5 +395,5 @@
 <footer>資料由 GitHub API 即時讀取；GitHub Pages 不會在瀏覽器執行 Python、TTS 或影片轉檔。</footer>
 </main>
 </div>
-<script src="./run-evidence.js?v=20261220-exact-run-state" defer></script><script src="./app.js?v=20261220-exact-run-state" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./artifact-zip-review.js?v=20261220-local-artifact-proof" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261220-dispatch-preview" defer></script><script src="./portable-draft.js?v=20261220-portable-draft" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
+<script src="./run-evidence.js?v=20261220-exact-run-state" defer></script><script src="./app.js?v=20261220-original-sample-player" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./artifact-zip-review.js?v=20261220-original-sample-player" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261220-dispatch-preview" defer></script><script src="./portable-draft.js?v=20261220-portable-draft" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
 </body></html>

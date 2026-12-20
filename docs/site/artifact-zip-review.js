@@ -37,7 +37,29 @@
   return refs.length?{refs,reason:"僅可核對屬於這次已確認後製的原始附件；支援 64 MiB 以內的 ZIP，不接受另打包的匯出 ZIP。"}:
    fail("沒有符合這次 Run、檔案雜湊、有效期限及 64 MiB 限制的原始附件可核對。");
  }
- if(typeof module!=="undefined"&&module.exports){module.exports={buildReferences};return;}
+ function originalSampleRun(observed,wanted){
+  return Boolean(wanted&&runId(observed?.id)===wanted&&sha(observed.head_sha)&&
+   observed.path===".github/workflows/audio-preview-no-upload.yml"&&observed.head_branch==="main"&&
+   ["push","workflow_dispatch"].includes(observed.event)&&observed.run_attempt===1&&
+   observed.status==="completed"&&observed.conclusion==="success");
+ }
+ const notOriginal="這筆不是已成功的首次原創不上傳樣片；不當作可試播樣片。";
+ function sampleReferences(observedRun,artifacts,jobs,requested,now=Date.now()){
+  const wanted=runId(requested);
+  const fail=(reason)=>({refs:[],reason});
+  if(!originalSampleRun(observedRun,wanted))return fail(notOriginal);
+  if(jobs?.jobs?.length!==1||jobs.jobs[0].name!=="original-preview"||
+     sha(jobs.jobs[0].head_sha)!==sha(observedRun.head_sha)||
+     !jobs.jobs[0].steps?.some(step=>step.name==="Render and fully decode both chapters without networking or credentials"&&
+      step.status==="completed"&&step.conclusion==="success"))
+   return fail("找不到這次樣片已完整解碼的工作紀錄，不開啟試播驗證。");
+  const confirmed=buildReferences(artifacts,jobs,wanted,now);
+  const sample=artifacts?.artifacts?.filter(x=>x.name==="original-preview-no-youtube");
+  const chosen=sample?.length===1?confirmed.refs.find(x=>x.id===runId(sample[0].id)):null;
+  return chosen?{refs:[{...chosen,format:"audio-original-preview-v1"}],reason:"已核對這次原創樣片。選擇你手上的原始 ZIP，在本機驗證並試播。"}:
+   fail("這次原始樣片附件缺少可信指紋、歸屬不符或已過期。");
+ }
+ if(typeof module!=="undefined"&&module.exports){module.exports={buildReferences,sampleReferences};return;}
  if(!root.document)return;
  const $=id=>root.document.getElementById(id);
  let owner="",run="",refs=[],snapshot="",mounted=null;
@@ -98,11 +120,56 @@
    if(frame!==mounted||owner!==knownOwner||snapshot!==knownSnapshot||!$("progress-dialog").open)return;
    frame.contentWindow.postMessage({type:"audio-artifact-reference-v1",reference:ref},"*");
   },{once:true});
-  frame.src="./artifact-zip-verifier.html?v=20261220-local-proof";
+  frame.src="./artifact-zip-verifier.html?v=20261220-original-sample-player";
   mounted=frame;host.replaceChildren(frame);host.hidden=false;
   const button=$("archive-proof-open");button.setAttribute("aria-expanded","true");button.textContent="關閉並清除本機 ZIP";
  }
- root.audioZipReview={sync,update};
+ function bindSample(read){
+  const panel=$("sample-proof"), input=$("sample-proof-run"), status=$("sample-proof-status");
+  if(!panel||!input||!status||typeof read!=="function")return;
+  const action=$("sample-proof-read"),host=$("sample-proof-host");
+  let generation=0, frame=null;
+  function clear(){
+   ++generation;frame=null;host.replaceChildren();host.hidden=true;action.disabled=false;
+  }
+  input.addEventListener("input",()=>{
+   clear();status.textContent="輸入既有 Run 編號即可唯讀查驗。";
+  });
+  panel.addEventListener("toggle",()=>{if(!panel.open){clear();status.textContent="關閉後已清除本機試播。";}});
+  action.addEventListener("click",async()=>{
+   clear();
+   const mark=generation,requested=runId(input.value.trim());
+   if(!requested){status.textContent="請輸入有效的 GitHub Run 編號。";return;}
+   status.textContent="正在查閱既有樣片紀錄，不會建立工作。";action.disabled=true;
+   try{
+    const verified=await read("/actions/runs/"+encodeURIComponent(requested));
+    if(generation!==mark)return;
+    if(!originalSampleRun(verified,requested)){status.textContent=notOriginal;return;}
+    const [jobs,artifacts]=await Promise.all([
+     read("/actions/runs/"+encodeURIComponent(requested)+"/jobs?per_page=100"),
+     read("/actions/runs/"+encodeURIComponent(requested)+"/artifacts?per_page=100")
+    ]);
+    if(generation!==mark)return;
+    const checked=sampleReferences(verified,artifacts,jobs,requested);
+    status.textContent=checked.reason;
+    const reference=checked.refs[0];
+    if(!reference)return;
+    frame=root.document.createElement("iframe");
+    const mounted=frame;
+    frame.title="已核對的原創樣片（本機試播）";
+    frame.setAttribute("sandbox","allow-scripts");frame.referrerPolicy="no-referrer";
+    frame.addEventListener("load",()=>{
+     if(mark!==generation||frame!==mounted||!panel.open)return;
+     mounted.contentWindow.postMessage({type:"audio-artifact-reference-v1",reference},"*");
+    },{once:true});
+    frame.src="./artifact-zip-verifier.html?v=20261220-original-sample-player";
+    host.replaceChildren(frame);host.hidden=false;
+   }catch{
+    if(generation===mark)status.textContent="目前不能公開讀取這筆樣片；未確認成片，也沒有派工。";
+   }finally{if(generation===mark)action.disabled=false;}
+  });
+ }
+ root.audioZipReview={sync,update,bindSample};
  root.document.addEventListener("DOMContentLoaded",()=>{
   $("archive-proof-choice").addEventListener("change",closeFrame);
   $("archive-proof-open").addEventListener("click",toggle);
