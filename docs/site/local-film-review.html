@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- CSP hashes deliberately pin the only script and style. Recalculate them when either block changes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OWy0HB5T+RfpQDNfDyMuAaXdXobN5KIRyGI+hbPy+Z4='; style-src 'sha256-K8ACsKllLNY6pmviyvh9oKiYsZC/Iqysm7QRuzS6RfY='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RshShMCx2Z4XFcJZAxt5oDQADpPjPhOKcMxbjTuzS4Y='; style-src 'sha256-tHZrnlP+RuPuG1MAN+laEe34VVptG3kV3HGjINLbDas='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>本機成片試播</title>
 <style>
 :root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.5 system-ui,"Noto Sans CJK TC",sans-serif}
@@ -15,6 +15,12 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
 :focus-visible{outline:2px solid #176fbe;outline-offset:2px}button:disabled{opacity:.55;cursor:default}
 .sound-review{margin:12px 0 3px;padding:10px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
 .sound-review summary{font-weight:700;cursor:pointer}.sound-review p{margin:6px 0}
+.stream-review{margin:8px 0 3px;padding:8px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
+.stream-review h3{margin:0 0 4px;font-size:1rem}
+.stream-review ul{margin:5px 0 4px;padding-left:1.5em;overflow-wrap:anywhere}
+#stream-status[data-state=missing]{color:#8c252a;font-weight:700}
+#stream-status[data-state=unknown]{color:#744620}
+#stream-status[data-state=found]{color:#176142;font-weight:650}
 #sound-results{display:grid;gap:5px;padding:0;margin:8px 0;list-style:none}
 #sound-results button{width:100%;text-align:left}#sound-results time{font-weight:650}
 #sound-results [data-level=quiet] button{color:#77400b;border-color:#d4ac76;background:#fffbf1}
@@ -79,6 +85,12 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  <button type="button" id="jump-sub-last" disabled>末句字幕</button>
  <button type="button" id="clear-preview">清除影片與字幕</button>
 </div>
+<section class="stream-review" id="stream-review" aria-labelledby="stream-heading" hidden>
+<h3 id="stream-heading">MP4 容器串流</h3>
+<p id="stream-status" role="status">還沒有檢查檔案。</p>
+<ul id="stream-tracks" aria-label="檔案宣告的影音軌"></ul>
+<p><small>只讀 MP4 的串流索引，不會整部解碼。宣告有音軌不等於有人聲，也不是發佈驗收。</small></p>
+</section>
 <details class="sound-review" id="sound-review" hidden>
 <summary>抽查成片的聲音</summary>
 <p><small>安靜抽查開頭、中段和結尾各約 2 秒，不改檔、不上傳。這只量聲音訊號，不能分辨旁白或音樂，也不代表整部影片都有聲音。</small></p>
@@ -362,6 +374,131 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
   }
   return false;
  }
+ // BEGIN LOCAL MP4 TRACK INSPECTION
+ async function readFilmTracks(file, stillCurrent=()=>true){
+  const budget=384,maxTracks=32,maxFormats=16;
+  let reads=0,bytes=0;
+  const fail=()=>{throw Error("不支援或索引不完整");};
+  const fourcc=(view,pos)=>String.fromCharCode(view.getUint8(pos),view.getUint8(pos+1),view.getUint8(pos+2),view.getUint8(pos+3));
+  async function read(pos,length,end){
+   if(!stillCurrent()||++reads>budget||pos<0||length<1||length>16||pos+length>end||end>file.size)fail();
+   const data=await file.slice(pos,pos+length).arrayBuffer();
+   if(!stillCurrent()||data.byteLength!==length)fail();
+   bytes+=length;
+   return new DataView(data);
+  }
+  async function header(pos,end){
+   const view=await read(pos,8,end);
+   const kind=fourcc(view,4);
+   let len=view.getUint32(0), h=8;
+   if(len===1){
+    const long=await read(pos+8,8,end);
+    // The file's documented 20 GiB cap is far below JS's safe-integer limit.
+    const high=long.getUint32(0);
+    if(high>0x001fffff)fail();
+    len=high*2**32+long.getUint32(4);h=16;
+   }else if(len===0)len=end-pos;
+   if(kind==="uuid")h+=16;
+   if(len<h||pos+len>end)fail();
+   return {kind,body:pos+h,end:pos+len};
+  }
+  async function children(begin,end){
+   const boxes=[];
+   for(let at=begin;at<end;){
+    const box=await header(at,end);
+    boxes.push(box);at=box.end;
+   }
+   return boxes;
+  }
+  function one(boxes,name){
+   const matches=boxes.filter(box=>box.kind===name);
+   if(matches.length!==1)fail();
+   return matches[0];
+  }
+  const top=await children(0,file.size);
+  if(top.some(box=>box.kind==="moof"))fail();
+  const movieBox=one(top,"moov");
+  const movie=await children(movieBox.body,movieBox.end);
+  if(movie.some(box=>box.kind==="mvex"))fail();
+  const tracks=movie.filter(box=>box.kind==="trak"), recognized=[];
+  if(!tracks.length||tracks.length>maxTracks)fail();
+  for(const t of tracks){
+   const media=one(await children(t.body,t.end),"mdia");
+   const mediaBoxes=await children(media.body,media.end);
+   const handler=one(mediaBoxes,"hdlr");
+   const roleRecord=await read(handler.body,12,handler.end);
+   if(roleRecord.getUint8(0)!==0)fail();
+   const role=fourcc(roleRecord,8);
+   if(!["vide","soun"].includes(role))continue;
+   const info=one(mediaBoxes,"minf");
+   const samples=one(await children(info.body,info.end),"stbl");
+   const sampleBoxes=await children(samples.body,samples.end);
+   const counts=sampleBoxes.filter(box=>box.kind==="stsz"||box.kind==="stz2");
+   if(counts.length!==1)fail();
+   const countBox=counts[0],countHeader=await read(countBox.body,12,countBox.end);
+   if(countHeader.getUint8(0)!==0)fail();
+   const count=countHeader.getUint32(8);
+   let bytesForIndex=0;
+   if(countBox.kind==="stsz"){
+    if(countHeader.getUint32(4)===0)bytesForIndex=count*4;
+   }else{
+    const bits=countHeader.getUint8(7);
+    if(![4,8,16].includes(bits))fail();
+    bytesForIndex=Math.ceil(count*bits/8);
+   }
+   if(countBox.end-countBox.body!==12+bytesForIndex)fail();
+   const desc=one(sampleBoxes,"stsd"),d=await read(desc.body,8,desc.end);
+   const formatCount=d.getUint32(4);
+   if(d.getUint8(0)!==0||!formatCount||formatCount>maxFormats)fail();
+   const codecs=await children(desc.body+8,desc.end);
+   if(codecs.length!==formatCount||codecs.some(box=>box.end-box.body<8))fail();
+   const formats=[...new Set(codecs.map(box=>box.kind))];
+   recognized.push({role,count,formats});
+  }
+  if(!recognized.some(row=>row.role==="vide"&&row.count>0))fail();
+  return {tracks:recognized,reads,bytes};
+ }
+ // END LOCAL MP4 TRACK INSPECTION
+ function clearStreamReview(){
+  el("stream-review").hidden=true;
+  el("stream-tracks").replaceChildren();
+  delete el("stream-status").dataset.state;
+  note("stream-status","還沒有檢查檔案。");
+ }
+ async function inspectStreams(file,generation,node){
+  const current=()=>generation===filmGen&&video===node;
+  el("stream-review").hidden=false;
+  note("stream-status","正在讀取檔案的串流索引…");
+  const status=el("stream-status");
+  try{
+   const {tracks}=await readFilmTracks(file,current);
+   if(!current())return;
+   const sound=tracks.filter(track=>track.role==="soun");
+   const withSamples=sound.filter(track=>track.count>0);
+   const visual=tracks.filter(track=>track.role==="vide");
+   const state=withSamples.length?"found":sound.length?"unknown":"missing";
+   status.dataset.state=state;
+   note("stream-status",state==="found"
+    ?"容器宣告 "+visual.length+" 個影像軌、"+withSamples.length+" 個有樣本索引的音軌。"
+    :state==="missing"
+      ?"這個 MP4 沒有宣告任何音軌。若要交付有聲影片，請重新匯出有音訊的版本。"
+      :"容器宣告有音軌，但沒有音訊樣本索引；不能確認可播放音訊。");
+   const names=new Map([
+    ["avc1","H.264 / avc1"],["avc3","H.264 / avc3"],["hvc1","H.265 / hvc1"],["hev1","H.265 / hev1"],
+    ["av01","AV1 / av01"],["vp09","VP9 / vp09"],["mp4a","MPEG-4 Audio / mp4a"],["Opus","Opus"],["ac-3","AC-3"]
+   ]);
+   for(const [i,track] of tracks.entries()){
+    const li=document.createElement("li");
+    const formats=track.formats.map(fourcc=>names.get(fourcc)||(/^[A-Za-z0-9 .-]{4}$/u.test(fourcc)?fourcc:"未知格式"));
+    li.textContent=(track.role==="vide"?"影像":"音訊")+"軌 "+(i+1)+"："+formats.join("／")+"，"+track.count.toLocaleString("zh-TW")+" 個索引樣本";
+    el("stream-tracks").append(li);
+   }
+  }catch{
+   if(!current())return;
+   status.dataset.state="unknown";
+   note("stream-status","檔案格式不支援或索引無法完整讀取；不能判定是否有音軌。請試播或使用其他工具檢查。");
+  }
+ }
  function parseSrt(raw){
   const text=raw.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").trim();
   if(!text)throw Error("字幕檔沒有內容。");
@@ -630,7 +767,7 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
   finally{if(soundRun===job){releaseSound(job);soundRun=null;button.disabled=false;button.textContent="重新抽查聲音";}}
  }
  function clearFilm(){
-  ++filmGen;clearSound();clearCaptions();resetChapterDraft();nav.hidden=true;srt.disabled=true;srt.value="";
+  ++filmGen;clearStreamReview();clearSound();clearCaptions();resetChapterDraft();nav.hidden=true;srt.disabled=true;srt.value="";
   if(video){video.pause();video.removeAttribute("src");video.load();}
   player.replaceChildren();video=null;track=null;
   if(media){URL.revokeObjectURL(media);media="";}
@@ -675,7 +812,8 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
     node.hidden=false;nav.hidden=false;srt.disabled=false;el("yt-chapter-review").hidden=false;el("sound-review").hidden=false;
     note("video-note","已讀到影片長度 "+stamp(node.duration)+"，畫面 "+node.videoWidth+" × "+node.videoHeight+"。請按播放抽查。");
     note("srt-note","可選擇 UTF-8 字幕。未選擇前不顯示字幕。");
-   });
+    void inspectStreams(file,generation,node);
+   },{once:true});
    node.addEventListener("play",()=>{
     if(!soundRun)return;
     releaseSound(soundRun);soundRun=null;el("sound-results").replaceChildren();
