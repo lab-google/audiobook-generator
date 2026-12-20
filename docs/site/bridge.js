@@ -446,9 +446,8 @@
   if(!opened)return;
   $("edit-dialog").close();editorTaskId=null;
  };
- window.addTasks=async function(tasks){
-  if(!tasks.length)throw Error("沒有可以新增的小說");
-  const books=tasks.map(t=>({
+ function queueEntry(t){
+  return {
    catalog_url:t.catalog_url,book_title:t.book_title,
    start_chapter:t.start_chapter,end_chapter:t.end_chapter,
    excluded_chapters:t.excluded_chapters||[],renumber_selected:t.renumber_selected,
@@ -456,12 +455,16 @@
    chapter_normalized_number_overrides:t.chapter_normalized_number_overrides||{},
    chapter_order:t.chapter_order||[],publish_at:t.publish_at||null,
    duplicate_detection:t.duplicate_detection||null
-  }));
+  };
+ }
+ window.addTasks=async function(tasks){
+  if(!tasks.length)throw Error("沒有可以新增的小說");
+  const books=tasks.map(queueEntry);
   return await send(books.length===1?"enqueue":"batch_add",{books},
    books.length===1?"新增小說":"批次新增 "+books.length+" 本小說");
  };
- window.submitBook=async function(e){
-  e.preventDefault();const url=$("catalog-url").value.trim(),src=getSource(url);
+ function createBookFromForm(){
+  const url=$("catalog-url").value.trim(),src=getSource(url);
   if($("source").value!==src.id)throw Error("來源網站與網址不一致");
   const {start,end,excluded,renumber,order}=requireChapterRange();
   const task=buildTask({
@@ -476,8 +479,67 @@
    use_chapter_name:$("duplicate-name").checked,use_number_and_name:$("duplicate-pair").checked};
   if(!Object.values(task.duplicate_detection).some(Boolean))throw Error("至少需選一種重複判斷條件");
   if($("publish-scheduled").checked&&!task.publish_at)throw Error("排定公開時間尚未設定");
-  await window.addTasks([task]);
+  return task;
+ }
+ window.submitBook=async function(e){
+  e.preventDefault();
+  await window.addTasks([createBookFromForm()]);
  };
+ function dispatchIntentSummary(book){
+  const start=book.start_chapter,end=book.end_chapter,skipped=new Set(book.excluded_chapters);
+  const count=end-start+1-skipped.size;
+  const order=book.chapter_order||[],sample=order.slice(0,10);
+  if(!sample.length)for(let n=start;n<=end&&sample.length<10;n++)if(!skipped.has(n))sample.push(n);
+  const when=book.publish_at;
+  const publish=when?
+   "台灣 "+when.slice(0,16).replace("T"," ")+"；若上傳時已過這個時間，會立即公開。":
+   "上傳成功即公開（不是不公開模式）。";
+  const options=book.duplicate_detection;
+  const detection=[["use_normalized_number","正規化章號"],["use_chapter_name","章節名稱"],
+   ["use_number_and_name","章號＋章名"]].filter(([key])=>options[key]).map(([,label])=>label);
+  return [
+   ["作品",book.book_title],
+   ["章節",count+" 章，暫依來源目錄第 "+start+"～"+end+" 筆，排除 "+skipped.size+" 章。"],
+   ["播放順序",sample.join(" → ")+(count>sample.length?" → …":"")+
+    (order.length?"（自訂）":"（目錄順序）")],
+   ["編號",order.length?"按自訂順序重新編號":book.renumber_selected?"從 1 重新編號":"保留目錄索引"],
+   ["自訂資料","章名 "+Object.keys(book.chapter_title_overrides).length+
+    " 筆；章號 "+Object.keys(book.chapter_normalized_number_overrides).length+" 筆；去重："+detection.join("、")],
+   ["公開設定",publish],
+   ["實際流程","送出才加入佇列。先做 TXT 與封面，審核後才製作影片及上傳。"],
+  ];
+ }
+ function previewDispatchIntent(){
+  const form=$("book-form"), panel=$("dispatch-preview"), rows=$("dispatch-preview-rows"), status=$("dispatch-preview-status");
+  panel.hidden=false;rows.replaceChildren();rows.hidden=true;
+  try{
+   if(!form.reportValidity())throw Error("請先填完表單必填欄位。");
+   const book=queueEntry(createBookFromForm());
+   for(const [title,detail] of dispatchIntentSummary(book)){
+    const term=document.createElement("dt"),data=document.createElement("dd");
+    term.textContent=title;data.textContent=detail;rows.append(term,data);
+   }
+   rows.hidden=false;
+   status.textContent="表單格式已通過本機核對。尚未取得網站內容，也沒有加入佇列、開始製作或上傳。";
+  }catch(error){
+   status.textContent="本機核對未通過："+error.message+" 尚未送出。";
+  }
+ }
+ window.audioInvalidateDispatchPreview=()=>{
+  const panel=$("dispatch-preview"),rows=$("dispatch-preview-rows");
+  if(!panel||panel.hidden)return;
+  rows.replaceChildren();rows.hidden=true;
+  $("dispatch-preview-status").textContent="表單已變更，請重新核對。尚未送出。";
+ };
+ document.addEventListener("DOMContentLoaded",()=>{
+  const button=$("preview-dispatch");
+  if(!button)return;
+  button.addEventListener("click",previewDispatchIntent);
+  const form=$("book-form");
+  form.addEventListener("input",window.audioInvalidateDispatchPreview);
+  form.addEventListener("change",window.audioInvalidateDispatchPreview);
+  form.addEventListener("reset",window.audioInvalidateDispatchPreview);
+ });
  window.batchAdd=async function(){
   const lines=$("batch-urls").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
   if(!lines.length)throw Error("請貼上小說網址");

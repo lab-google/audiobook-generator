@@ -719,6 +719,7 @@ function chapterNumberPlan(range){
  };
 }
 function renderChapterRange(edit=false){
+ if(!edit)window.audioInvalidateDispatchPreview?.();
  const box=$(edit?"edit-output-range":"book-output-range");
  const fields=chapterRangeFields(edit).map($),repair=$(edit?"edit-range-repair":"book-range-repair");
  const comparison=box.querySelector(".chapter-number-plan");
@@ -1131,6 +1132,7 @@ function taipeiPreset(days,hours){
  return iso+"T"+hours;
 }
 function renderPublish(){
+ window.audioInvalidateDispatchPreview?.();
  const scheduled=$("publish-scheduled").checked;$("publish-schedule").classList.toggle("hidden",!scheduled);
  const when=$("publish-at").value;
  if(!scheduled){text($("publish-preview"),"立即公開：上傳成功後公開");return;}
