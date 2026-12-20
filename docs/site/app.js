@@ -353,8 +353,9 @@ function reviewOutputFiles(state,result,runId){
   const node=$(key);if(node&&node.textContent!==value)text(node,value);
  }
 }
-function showPostArtifacts(state,result=null,runId=""){
+function showPostArtifacts(state,result=null,runId="",jobs=null,task=null){
  reviewOutputFiles(state,result,runId);
+ window.audioZipReview?.update(state,result,runId,jobs,task);
  const summary=$("post-evidence-summary"),next=$("post-evidence-next"),open=$("post-evidence-open");
  if(!summary||!next||!open)return;
  let status="",guidance="";
@@ -392,7 +393,7 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
  const n=Number(task.processing_run_id);
  const exactRun=Number.isSafeInteger(n)&&n>0?String(n):"";
  const active=()=>generation===progressGeneration&&$("progress-dialog").open&&progressJobRuns===progressRunIds(task);
- if(refreshArtifacts){artifactsBox.replaceChildren();showPostArtifacts(exactRun?"loading":"no-run");}
+ if(refreshArtifacts){artifactsBox.replaceChildren();showPostArtifacts(exactRun?"loading":"no-run",null,exactRun,null,task);}
  const ids=[...new Set([task.scrape_run_id,task.cover_run_id,task.processing_run_id,task.run_id].filter(Boolean))];
  if(!ids.length){text(container,"目前尚無已啟動的 GitHub Actions");return;}
  for(const runId of ids){
@@ -411,7 +412,7 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
    const jobs=Array.isArray(data.jobs)?data.jobs:[];
    if(!jobs.length){
     display.textContent="目前尚無 Job 記錄";
-    if(refreshArtifacts&&String(runId)===exactRun)showPostArtifacts("unavailable");
+    if(refreshArtifacts&&String(runId)===exactRun)showPostArtifacts("unavailable",null,exactRun,null,task);
     continue;
    }
    const lines=[];
@@ -424,7 +425,7 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
    try{
     const res=await request("/actions/runs/"+encodeURIComponent(runId)+"/artifacts?per_page=100");
     if(!active())return;
-    if(String(runId)===exactRun)showPostArtifacts(Array.isArray(res.artifacts)?"listed":"unavailable",res,exactRun);
+    if(String(runId)===exactRun)showPostArtifacts(Array.isArray(res.artifacts)?"listed":"unavailable",res,exactRun,data,task);
     for(const item of (res.artifacts||[]).filter(x=>!x.expired)){
      const link=document.createElement("a");link.className="secondary";
      link.textContent="GitHub Artifact｜"+(item.name||"Artifact")+" · "+(item.size_in_bytes/1024/1024).toFixed(1)+" MB";
@@ -433,12 +434,12 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
     }
    }catch(error){
     if(!active())return;
-    if(String(runId)===exactRun)showPostArtifacts("unavailable");
+    if(String(runId)===exactRun)showPostArtifacts("unavailable",null,exactRun,null,task);
     const p=document.createElement("p");p.textContent="目前無法取得 Artifact 清單，請按上方重新整理工作步驟。";artifactsBox.append(p);
    }
   }catch(e){
    if(!active())return;
-   if(refreshArtifacts&&String(runId)===exactRun)showPostArtifacts("unavailable");
+   if(refreshArtifacts&&String(runId)===exactRun)showPostArtifacts("unavailable",null,exactRun,null,task);
    display.textContent="Job 詳細資料目前無法公開讀取："+e.message;
   }
  }
@@ -496,6 +497,7 @@ function renderProgressSummary(t){
  const identity=JSON.stringify([t.task_id,t.processing_run_id||null,t.book_profile_id||null]);
  if(localFilmIdentity!==identity){closeLocalFilm();localFilmIdentity=identity;}
  window.audioPartInspection?.syncTask(t);
+ window.audioZipReview?.sync(t);
  const recovery=recoveryWindow(t);
  const detail=[
   "書名："+(t.book_title||"待解析"),
@@ -539,7 +541,7 @@ async function pollProgressNow(forceJobs=false){
   queue=latest;renderQueue();
   const task=[...latest.queue,...latest.completed].find(t=>t.task_id===id);
   if(!task){
-   localFilmIdentity="";closeLocalFilm();
+   localFilmIdentity="";closeLocalFilm();window.audioZipReview?.sync(null);
    text($("progress-auto-status"),"這項任務已不在佇列，請確認是否已刪除。");
    return;
   }
@@ -1196,7 +1198,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  bind("progress-close","click",()=>$("progress-dialog").close());
  bind("progress-refresh-now","click",()=>pollProgressNow(true));
  $("progress-dialog").addEventListener("close",()=>{
-  progressGeneration++;progressTaskId=null;localFilmIdentity="";closeLocalFilm();
+  progressGeneration++;progressTaskId=null;localFilmIdentity="";closeLocalFilm();window.audioZipReview?.sync(null);
   if(progressTimer!==null){clearTimeout(progressTimer);progressTimer=null;}
  });bind("edit-cancel","click",()=>{$("edit-dialog").close();editorTaskId=null;});bind("review-cancel","click",()=>{$("review-dialog").close();reviewTaskId=null;});
  bind("publish-immediate","change",renderPublish);bind("publish-scheduled","change",renderPublish);

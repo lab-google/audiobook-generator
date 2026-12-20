@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BmNcIq4MxzCcKw2uMpbwNBGP7TQpIfm2uK1G7+RLXCg='; style-src 'sha256-v0rYfrIGFFe3B/7EJSQeMGO0FY7jwUu9/ErDlolPmj4='; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>本機 ZIP 核對</title>
+<style>
+:root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;padding:12px;overflow-wrap:anywhere}
+main{max-width:50rem;margin:auto}h2{font-size:1.08rem;margin:0 0 6px}
+p{margin:6px 0}small{color:#425a72}label{font-weight:650}input{font:inherit;width:100%;margin:4px 0}
+#verification-status{border-left:4px solid #8ca4be;padding:6px 8px;background:white;font-weight:550}
+#verification-status[data-state=matched]{border-color:#29855f;color:#176142}
+#verification-status[data-state=refused]{border-color:#9e3829;color:#852e23}
+</style>
+</head>
+<body>
+<main>
+<h2>本機 Actions ZIP 核對</h2>
+<p id="archive-reference">尚未收到這次附件的比對資料。</p>
+<p><small>檔案不離開這個隔離視窗。只接受這個附件的原始 ZIP；重新打包會改變指紋。即使 ZIP 相符，也不代表它包含整部 MP4、內容已驗收、影片已上傳或已設資訊小卡。</small></p>
+<label for="archive-file">選擇手上的原始 ZIP</label>
+<input id="archive-file" type="file" accept=".zip,application/zip" disabled>
+<p id="verification-status" role="status">還沒選擇檔案。</p>
+</main>
+<script>
+"use strict";
+(() => {
+ const file=document.getElementById("archive-file");
+ const status=document.getElementById("verification-status");
+ const context=document.getElementById("archive-reference");
+ const limit=64*1024*1024;
+ const origin=new URL(location.href).origin;
+ let reference=null,generation=0;
+ const id=x=>typeof x==="string"&&/^[1-9]\d{0,15}$/.test(x)&&Number.isSafeInteger(Number(x));
+ function show(value,state=""){status.textContent=value;status.dataset.state=state;}
+ function receive(event){
+  if(reference||parent===self||event.source!==parent||event.origin!==origin||event.data?.type!=="audio-artifact-reference-v1")return;
+  const data=event.data.reference;
+  if(!data||!id(data.id)||!id(data.run)||typeof data.digest!=="string"||!/^[0-9a-f]{64}$/.test(data.digest)||
+   !Number.isSafeInteger(data.size)||data.size<4||data.size>limit||!Number.isFinite(data.expires)||data.expires<=Date.now())return;
+  reference=data;
+  context.textContent="比對 Run #"+data.run+" 的附件 #"+data.id+"，原始 ZIP 大小 "+data.size.toLocaleString("zh-TW")+" bytes。";
+  if(!self.crypto?.subtle){show("此瀏覽器無法安全計算 SHA‑256；沒有比對檔案。","refused");return;}
+  file.disabled=false;
+ }
+ window.addEventListener("message",receive);
+ file.addEventListener("change",async()=>{
+  const selected=file.files?.[0],mark=++generation;
+  if(!selected||!reference){show("還沒選擇檔案。");return;}
+  if(reference.expires<=Date.now()){show("附件資料已過期，請在工作台重新整理後再查。","refused");return;}
+  if(!/\.zip$/i.test(selected.name)||selected.size!==reference.size||selected.size>limit){
+   file.value="";show("這不是相符大小的原始 ZIP。不要改檔名或重新打包，請用該附件的原始下載。","refused");return;
+  }
+  file.disabled=true;
+  show("正在本機比對 SHA‑256，不會上傳…");
+  try{
+   const bytes=await selected.arrayBuffer();
+   if(mark!==generation)return;
+   const view=new DataView(bytes);
+   if(![0x504b0304,0x504b0506,0x504b0708].includes(view.getUint32(0)))throw Error("選到的檔案不是可辨識的 ZIP。");
+   const calculated=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+   if(mark!==generation)return;
+   if(reference.expires<=Date.now())throw Error("附件資料在比對時已過期。");
+   const hash=Array.from(calculated,x=>x.toString(16).padStart(2,"0")).join("");
+   if(hash!==reference.digest)throw Error("SHA‑256 不符：即使大小相同，也不是這次執行的原始 ZIP。");
+   show("本機原始 ZIP 與這次附件相符。只確認 ZIP 的位元組，不代表影片已製作或發布。","matched");
+  }catch(error){if(mark===generation){file.value="";show(error.message||"本機檔案讀取失敗。","refused");}}
+  finally{if(mark===generation)file.disabled=false;}
+ });
+ window.addEventListener("pagehide",()=>{++generation;file.value="";});
+})();
+</script>
+</body>
+</html>
