@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- CSP hashes deliberately pin the only script and style. Recalculate them when either block changes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-R4M6F7XgDaDRFfxz/JI0g8xDN0ud/X2t30LWxEhZBcE='; style-src 'sha256-7C9qqFxDQcEB3oSHvnqR4upjudc11LN8HKyapCPonTw='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CeCoRFbo+p0bj0DDPatlzc3UyGG6CZiWMhNU/XG0mcE='; style-src 'sha256-/BxZAqwNE4B7sxctUpqNuxt143pHcqaPiL55di7oCOk='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>本機成片試播</title>
 <style>
 :root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.5 system-ui,"Noto Sans CJK TC",sans-serif}
@@ -13,6 +13,13 @@
 small{color:#405975}label{font-weight:650}input{font:inherit;width:100%}
 button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px solid #a7bed8;border-radius:6px;padding:5px 8px;cursor:pointer;text-align:center}
 :focus-visible{outline:2px solid #176fbe;outline-offset:2px}button:disabled{opacity:.55;cursor:default}
+.sound-review{margin:12px 0 3px;padding:10px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
+.sound-review summary{font-weight:700;cursor:pointer}.sound-review p{margin:6px 0}
+#sound-results{display:grid;gap:5px;padding:0;margin:8px 0;list-style:none}
+#sound-results button{width:100%;text-align:left}#sound-results time{font-weight:650}
+#sound-results [data-level=quiet] button{color:#77400b;border-color:#d4ac76;background:#fffbf1}
+#sound-results [data-level=unconfirmed] button{color:#4b5668}
+@media(min-width:580px){#sound-results{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .cue-review{margin:12px 0 3px;padding:9px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
 .cue-review summary{font-weight:700;cursor:pointer}#cue-query{border:1px solid #a7bed8;border-radius:5px;padding:5px 7px;min-height:40px;margin-top:3px}
 #cue-results{padding:0;list-style:none;margin:5px 0}#cue-results li+li{margin-top:4px}
@@ -58,6 +65,13 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  <button type="button" id="jump-sub-last" disabled>末句字幕</button>
  <button type="button" id="clear-preview">清除影片與字幕</button>
 </div>
+<details class="sound-review" id="sound-review" hidden>
+<summary>抽查成片的聲音</summary>
+<p><small>安靜抽查開頭、中段和結尾各約 2 秒，不改檔、不上傳。這只量聲音訊號，不能分辨旁白或音樂，也不代表整部影片都有聲音。</small></p>
+<button type="button" id="sound-start">開始抽查聲音</button>
+<p id="sound-status" role="status">還沒抽查聲音。</p>
+<ol id="sound-results" aria-label="聲音抽查結果與重聽位置"></ol>
+</details>
 <details class="cue-review" id="cue-review" hidden>
 <summary>逐句核對 SRT 字幕</summary>
 <p><small>搜尋原字幕文字，再點結果定位到該句。時間碼來自你選的 SRT，不會改動影片、字幕或正式章節。</small></p>
@@ -98,6 +112,7 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  const mp4=el("local-mp4"),srt=el("local-srt"),player=el("player"),nav=el("viewer-nav");
  const maxFilm=20*1024**3,maxSrt=5*1024**2,maxCues=30000;
  let video=null,media="",track=null,cues=[],filmGen=0,subGen=0,cuePage=0,cueMatches=[];
+ let soundRun=null;
  const cueLimit=10,ytChapterLimit=8;
  let ytChapters=[],ytPage=0;
  const ytDraft=el("yt-chapter-draft");
@@ -262,8 +277,134 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
   if(track){track.mode="hidden";for(const cue of [...(track.cues||[])])track.removeCue(cue);track.mode="disabled";}
   cues=[];showSrt(false);if(track)track.mode="disabled";el("toggle-srt").disabled=true;el("jump-sub-first").disabled=true;el("jump-sub-last").disabled=true;
  }
+ function releaseSound(job){
+  job.controller.abort();job.probe.pause();job.probe.removeAttribute("src");job.probe.load();
+  job.context?.close().catch(()=>{});
+ }
+ function clearSound(){
+  if(soundRun){releaseSound(soundRun);soundRun=null;}
+  const panel=el("sound-review");panel.hidden=true;panel.open=false;
+  const button=el("sound-start");button.disabled=false;button.textContent="開始抽查聲音";
+  el("sound-results").replaceChildren();note("sound-status","還沒抽查聲音。");
+ }
+ function withDeadline(signal,work,ms){
+  return new Promise((resolve,reject)=>{
+   let timer,settled=false;
+   let detach=()=>{};
+   const finish=(fn,value)=>{
+    if(settled)return;
+    settled=true;clearTimeout(timer);signal.removeEventListener("abort",abort);detach();fn(value);
+   };
+   const abort=()=>finish(reject,Error("aborted"));
+   if(signal.aborted){abort();return;}
+   signal.addEventListener("abort",abort,{once:true});
+   timer=setTimeout(()=>finish(reject,Error("sample timeout")),ms);
+   try{
+    detach=work(value=>finish(resolve,value),error=>finish(reject,error))||detach;
+    if(settled)detach();
+   }
+   catch(e){finish(reject,e);}
+  });
+ }
+ function mediaWait(job,event,isReady,act){
+  return withDeadline(job.controller.signal,(resolve,reject)=>{
+   const node=job.probe;
+   const ready=()=>{if(isReady())resolve();};
+   const broken=()=>reject(Error("media unavailable"));
+   node.addEventListener(event,ready);node.addEventListener("error",broken,{once:true});
+   const cleanup=()=>{node.removeEventListener(event,ready);node.removeEventListener("error",broken);};
+   try{act();}catch(e){cleanup();throw e;}
+   // The action may satisfy the predicate synchronously.
+   if(isReady())queueMicrotask(ready);
+   return cleanup;
+  },4500);
+ }
+ function soundWindow(job,from,span){
+  const node=job.probe,context=job.context;
+  return withDeadline(job.controller.signal,(resolve,reject)=>{
+   let high=0,seen=0,last=from,maxGap=0;
+   const timer=setInterval(()=>{
+    if(context.state!=="running"||node.error){reject(Error("not running"));return;}
+    const at=node.currentTime;
+    if(node.seeking||node.paused||node.readyState<2||at<=last+.003)return;
+    maxGap=Math.max(maxGap,at-last);last=at;
+    if(at>=from+.12){
+     for(const analyser of job.analysers){
+      analyser.getFloatTimeDomainData(job.buffer);
+      for(const level of job.buffer)high=Math.max(high,Math.abs(level));
+     }
+     ++seen;
+    }
+    if(at>=from+span){
+     if(seen<Math.floor(span/.12)||maxGap>.24||!Number.isFinite(high)){reject(Error("incomplete samples"));return;}
+     resolve(high);
+    }
+   },30);
+   node.play().catch(reject);
+   return ()=>{clearInterval(timer);node.pause();};
+  },6000);
+ }
+ function showSoundResult(label,from,span,peak){
+  const li=document.createElement("li"),button=document.createElement("button"),when=document.createElement("time");
+  const db=peak>0?20*Math.log10(peak):-Infinity;
+  li.dataset.level=peak===null?"unconfirmed":(db<-48?"quiet":"signal");
+  button.type="button";when.textContent=chapterStamp(from)+" – "+chapterStamp(from+span);
+  button.append(when,document.createTextNode(" "+label+"｜"+(peak===null?"未完成量測":(db<-48?"訊號很低":"有量到訊號"))));
+  button.addEventListener("click",()=>{jump(from);video?.focus();});
+  li.append(button);el("sound-results").append(li);
+ }
+ async function checkSound(){
+  const node=video,button=el("sound-start");
+  if(!node||soundRun)return;
+  if(!node.paused){note("sound-status","請先暫停影片，再開始聲音抽查。");return;}
+  if(node.duration<6){note("sound-status","這部片短於 6 秒，請直接播放聽完整段。");return;}
+  const Context=window.AudioContext||window.webkitAudioContext;
+  if(!Context){note("sound-status","這個瀏覽器不支援抽查；請直接用播放器聽。");return;}
+  const job={probe:document.createElement("video"),controller:new AbortController()};
+  soundRun=job;button.disabled=true;el("sound-results").replaceChildren();
+  const signal=job.controller.signal, current=()=>soundRun===job&&!signal.aborted;
+  let quiet=0,inspected=0;
+  try{
+   const context=job.context=new Context();
+   await withDeadline(signal,(resolve,reject)=>{context.resume().then(resolve,reject);},3000);
+   if(context.state!=="running"||!current())throw Error("audio context unavailable");
+   const probe=job.probe;
+   probe.playsInline=true;probe.preload="auto";probe.disableRemotePlayback=true;
+   const source=context.createMediaElementSource(probe);
+   // Sample individual channels before down-mixing: opposing stereo channels
+   // can cancel in the default mono analyser and appear silent.
+   const splitter=context.createChannelSplitter(8),mute=context.createGain();
+   mute.gain.value=0; source.connect(splitter);source.connect(mute);mute.connect(context.destination);
+   job.buffer=new Float32Array(2048);job.analysers=[];
+   for(let i=0;i<8;i++){
+    const analyser=context.createAnalyser();analyser.fftSize=job.buffer.length;
+    splitter.connect(analyser,i);analyser.connect(mute);job.analysers.push(analyser);
+   }
+   await mediaWait(job,"loadedmetadata",()=>probe.readyState>=1,()=>{probe.src=media;});
+   if(Math.abs(probe.duration-node.duration)>.05)throw Error("media unavailable");
+   const span=Math.min(2.25,node.duration/4),edge=Math.min(.2,node.duration/30);
+   const starts=[edge,(node.duration-span)/2,node.duration-span-edge];
+   for(const [i,label] of ["開頭","中段","結尾"].entries()){
+    if(!current())return;
+    note("sound-status","正在安靜抽查"+label+"（"+(i+1)+"／3）…");
+    const from=starts[i];
+    let peak=null;
+    try{
+     await mediaWait(job,"seeked",()=>!probe.seeking&&Math.abs(probe.currentTime-from)<.08,()=>{probe.currentTime=from;});
+     peak=await soundWindow(job,from,span);
+    }catch(e){if(!current())return;}
+    if(!current())return;
+    if(peak!==null){++inspected;if(peak<10**(-48/20))++quiet;}
+    showSoundResult(label,from,span,peak);
+   }
+   if(inspected<3)note("sound-status","只量到 "+inspected+"／3 段；未完成的段落請手動重聽，不能當成靜音。");
+   else if(quiet)note("sound-status",quiet+"／3 段的訊號很低（低於 −48 dBFS）；點該段跳回，再按播放重聽。這不是「整部沒聲音」的判定。");
+   else note("sound-status","3／3 段有量到聲音訊號；仍請抽聽旁白及字幕是否正確。");
+  }catch(e){if(current())note("sound-status","無法量到本機播放訊號；請用原播放器手動重聽。");}
+  finally{if(soundRun===job){releaseSound(job);soundRun=null;button.disabled=false;button.textContent="重新抽查聲音";}}
+ }
  function clearFilm(){
-  ++filmGen;clearCaptions();resetChapterDraft();nav.hidden=true;srt.disabled=true;srt.value="";
+  ++filmGen;clearSound();clearCaptions();resetChapterDraft();nav.hidden=true;srt.disabled=true;srt.value="";
   if(video){video.pause();video.removeAttribute("src");video.load();}
   player.replaceChildren();video=null;track=null;
   if(media){URL.revokeObjectURL(media);media="";}
@@ -288,9 +429,15 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
     if(!node.videoWidth||!node.videoHeight||!Number.isFinite(node.duration)||node.duration<=0){
      clearFilm();mp4.value="";note("video-note","此檔案沒有可播放的影片畫面或有效長度。");return;
     }
-    node.hidden=false;nav.hidden=false;srt.disabled=false;el("yt-chapter-review").hidden=false;
+    node.hidden=false;nav.hidden=false;srt.disabled=false;el("yt-chapter-review").hidden=false;el("sound-review").hidden=false;
     note("video-note","已讀到影片長度 "+stamp(node.duration)+"，畫面 "+node.videoWidth+" × "+node.videoHeight+"。請按播放抽查。");
     note("srt-note","可選擇 UTF-8 字幕。未選擇前不顯示字幕。");
+   });
+   node.addEventListener("play",()=>{
+    if(!soundRun)return;
+    releaseSound(soundRun);soundRun=null;el("sound-results").replaceChildren();
+    el("sound-start").disabled=false;
+    note("sound-status","影片開始播放，已停止聲音抽查；暫停後可以重試。");
    });
    node.addEventListener("timeupdate",highlightCurrentCue);
    node.addEventListener("seeked",highlightCurrentCue);
@@ -333,6 +480,7 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  });
  function jump(where){if(video&&Number.isFinite(video.duration))video.currentTime=Math.min(Math.max(0,where),Math.max(0,video.duration-.001));}
  function jumpCue(c){if(c)jump(c.from+Math.min(.15,(c.to-c.from)/2));}
+ el("sound-start").addEventListener("click",checkSound);
  el("jump-start").addEventListener("click",()=>jump(0));
  el("jump-mid").addEventListener("click",()=>jump((video?.duration||0)/2));
  el("jump-end").addEventListener("click",()=>jump((video?.duration||0)-Math.min(1,(video?.duration||0)/10)));
