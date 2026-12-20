@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- CSP hashes deliberately pin the only script and style. Recalculate them when either block changes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CeCoRFbo+p0bj0DDPatlzc3UyGG6CZiWMhNU/XG0mcE='; style-src 'sha256-/BxZAqwNE4B7sxctUpqNuxt143pHcqaPiL55di7oCOk='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QanTrkpjCpoz97Ps7PQcFKxTrvhUIEZEBbMCr9dqQQE='; style-src 'sha256-Lmo0c7DqsehuVxHaoo9vnry9gzLhc0DJuvuqoaTCE+U='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>本機成片試播</title>
 <style>
 :root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.5 system-ui,"Noto Sans CJK TC",sans-serif}
@@ -20,6 +20,12 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
 #sound-results [data-level=quiet] button{color:#77400b;border-color:#d4ac76;background:#fffbf1}
 #sound-results [data-level=unconfirmed] button{color:#4b5668}
 @media(min-width:580px){#sound-results{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.srt-shift{margin:12px 0 3px;padding:10px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
+.srt-shift summary{font-weight:700;cursor:pointer}.srt-shift p{margin:6px 0}
+.srt-shift label{display:block;margin-top:8px}.srt-shift input{width:min(100%,14rem);min-height:40px;padding:5px 7px;border:1px solid #a7bed8;border-radius:5px}
+.srt-shift textarea{display:block;width:100%;resize:vertical;min-height:92px;max-height:220px;padding:6px;border:1px solid #a7bed8;border-radius:5px;font:inherit;background:#f1f6fb;color:inherit}
+#srt-shift-status[data-state=error]{color:#8d2722;font-weight:650}#srt-shift-status[data-state=ready]{color:#176142}
+#srt-shift-range{overflow-wrap:anywhere}#srt-shift-copy small{display:block;margin:5px 0}
 .cue-review{margin:12px 0 3px;padding:9px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
 .cue-review summary{font-weight:700;cursor:pointer}#cue-query{border:1px solid #a7bed8;border-radius:5px;padding:5px 7px;min-height:40px;margin-top:3px}
 #cue-results{padding:0;list-style:none;margin:5px 0}#cue-results li+li{margin-top:4px}
@@ -72,9 +78,27 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
 <p id="sound-status" role="status">還沒抽查聲音。</p>
 <ol id="sound-results" aria-label="聲音抽查結果與重聽位置"></ol>
 </details>
+<details class="srt-shift" id="srt-shift" hidden>
+<summary>SRT 字幕太早或太晚？整軌調整</summary>
+<p><small>只把外加字幕的每一段起訖一起移動，不裁掉任何段落、不改 MP4 或片內硬字幕。請先確認兩檔是同一部作品，再聽聲音調整；這裡不會自動對嘴。</small></p>
+<label for="srt-shift-ms">偏移量（毫秒），負數提前，正數延後</label>
+<input type="text" id="srt-shift-ms" maxlength="7" value="0" autocomplete="off" spellcheck="false" aria-describedby="srt-shift-range">
+<p id="srt-shift-range"></p>
+<div class="actions">
+ <button type="button" id="srt-shift-apply">用這個時間試播</button>
+ <button type="button" id="srt-shift-reset">回到原時間</button>
+</div>
+<p id="srt-shift-status" role="status">偏移尚未套用。</p>
+<div id="srt-shift-copy" hidden>
+ <label for="srt-shift-ready">校正後的 SRT 文字</label>
+ <small>選取並自行複製，另存成 UTF-8 的 .srt。原檔不會覆寫。</small>
+ <textarea id="srt-shift-ready" readonly rows="4" spellcheck="false"></textarea>
+ <button type="button" id="srt-shift-select">選取校正後 SRT</button>
+</div>
+</details>
 <details class="cue-review" id="cue-review" hidden>
 <summary>逐句核對 SRT 字幕</summary>
-<p><small>搜尋原字幕文字，再點結果定位到該句。時間碼來自你選的 SRT，不會改動影片、字幕或正式章節。</small></p>
+<p><small>搜尋原字幕文字，再點結果定位到目前試播的時間。不會改動原字幕檔或正式章節。</small></p>
 <label for="cue-query">找一句字幕</label>
 <input id="cue-query" type="search" maxlength="100" autocomplete="off" placeholder="輸入字幕的文字">
 <p id="cue-status" role="status"></p>
@@ -112,7 +136,10 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  const mp4=el("local-mp4"),srt=el("local-srt"),player=el("player"),nav=el("viewer-nav");
  const maxFilm=20*1024**3,maxSrt=5*1024**2,maxCues=30000;
  let video=null,media="",track=null,cues=[],filmGen=0,subGen=0,cuePage=0,cueMatches=[];
- let soundRun=null;
+ let soundRun=null,srtSource=[],shiftBounds=null,appliedShift=null;
+ const maxShiftMs=120000;
+ const offsetField=el("srt-shift-ms");
+ const shiftPanel=el("srt-shift");
  const cueLimit=10,ytChapterLimit=8;
  let ytChapters=[],ytPage=0;
  const ytDraft=el("yt-chapter-draft");
@@ -269,13 +296,92 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
   cueMatches=q?cues.filter(cue=>cue.search.includes(q)):cues;
   renderCueResults();
  }
- function clearCaptions(){
-  ++subGen;
+ function deactivateCaptions(){
   const review=el("cue-review");
   review.open=false;review.hidden=true;el("cue-query").value="";
   cuePage=0;cueMatches=[];el("cue-results").replaceChildren();note("cue-status","");
   if(track){track.mode="hidden";for(const cue of [...(track.cues||[])])track.removeCue(cue);track.mode="disabled";}
   cues=[];showSrt(false);if(track)track.mode="disabled";el("toggle-srt").disabled=true;el("jump-sub-first").disabled=true;el("jump-sub-last").disabled=true;
+ }
+ function clearShiftCopy(){
+  el("srt-shift-copy").hidden=true;el("srt-shift-ready").value="";
+ }
+ function shiftStatus(message,theme=""){
+  el("srt-shift-status").dataset.state=theme;note("srt-shift-status",message);
+ }
+ function clearCaptions(){
+  ++subGen;deactivateCaptions();srtSource=[];shiftBounds=null;appliedShift=null;
+  shiftPanel.open=false;shiftPanel.hidden=true;offsetField.value="0";
+  note("srt-shift-range","");shiftStatus("偏移尚未套用。");clearShiftCopy();
+ }
+ function signed(ms){return ms<0?"−"+(-ms):ms>0?"+"+ms:"0";}
+ function acceptedOffsets(parsed,duration){
+  let earliest=Infinity,latest=-Infinity;
+  for(const cue of parsed){
+   earliest=Math.min(earliest,Math.round(cue.from*1000));
+   latest=Math.max(latest,Math.round(cue.to*1000));
+  }
+  const floor=Math.floor(duration*1000);
+  return [Math.max(-earliest,-maxShiftMs),Math.min(floor-latest,maxShiftMs)];
+ }
+ function shifted(rows,by){
+  return rows.map(cue=>({...cue,
+   from:(Math.round(cue.from*1000)+by)/1000,to:(Math.round(cue.to*1000)+by)/1000}));
+ }
+ function srtTime(seconds){return stamp(seconds).replace(".",",");}
+ function serializeSrt(rows){
+  // Keep original paragraph order and subtitle text; normalize numbering,
+  // timestamp punctuation and line endings on this copy.
+  return [...rows].sort((a,b)=>a.index-b.index).map(c=>c.index+"\n"+
+    srtTime(c.from)+" --> "+srtTime(c.to)+"\n"+c.plain).join("\n\n")+"\n\n";
+ }
+ function tryCues(rows,visible=true){
+  if(typeof VTTCue!=="function")throw Error("這個瀏覽器不支援本機字幕試播。");
+  const prepared=rows.map(cue=>new VTTCue(cue.from,cue.to,cue.caption));
+  track ||= video.addTextTrack("subtitles","本機字幕","zh-Hant");
+  // Don't mutate a compatible track until the new timestamps are all valid.
+  track.mode="hidden";
+  for(const cue of [...(track.cues||[])])track.removeCue(cue);
+  for(const cue of prepared)track.addCue(cue);
+  cues=rows;el("toggle-srt").disabled=false;showSrt(visible);
+  el("jump-sub-first").disabled=false;el("jump-sub-last").disabled=false;
+  el("cue-review").hidden=false;filterCues();
+ }
+ function oldSrtFit(parsed){return parsed.every(c=>c.from<video.duration&&c.to<=video.duration+.05);}
+ function enterOriginal(initial){
+  clearShiftCopy();offsetField.value="0";
+  if(oldSrtFit(srtSource)){
+   tryCues(srtSource,initial||!cues.length||track.mode==="showing");appliedShift=0;
+   note("srt-note","已載入 "+cues.length+" 段字幕；請試播核對內容與同步。");
+   shiftStatus(initial?"目前以原時間試播。":"已回到原時間。沒有覆寫檔案。","ready");
+  }else{
+   deactivateCaptions();appliedShift=null;
+   note("srt-note","原字幕時間超出影片長度，尚未套用。請確認是同一部影片，再試著整軌調整。");
+   shiftStatus(initial?"選擇允許範圍內的偏移量，先試播再決定。":"已回到原時間，但原字幕超出範圍，沒有套用。");
+  }
+ }
+ function applySrtOffset(){
+  if(!video||!srtSource.length||!shiftBounds)return;
+  clearShiftCopy();
+  const raw=offsetField.value.trim().normalize("NFKC").replace(/^−/,"-");
+  if(!/^[+-]?[0-9]{1,6}$/.test(raw)){
+   shiftStatus("請填整數毫秒，例如 −625。播放器原試播不變。","error");return;
+  }
+  const by=Number(raw),[min,max]=shiftBounds;
+  if(by<min||by>max){
+   shiftStatus("這個偏移超出允許範圍；不會裁掉字幕。播放器原試播不變。","error");return;
+  }
+  try{
+   const offset=by?shifted(srtSource,by):srtSource;
+   const exportText=by?serializeSrt(offset):"";
+   tryCues(offset,!cues.length||track.mode==="showing");appliedShift=by;
+   const message=by?(by<0?"提前 ":"延後 ")+Math.abs(by)+" 毫秒":"使用原時間";
+   note("srt-note","已套用 "+offset.length+" 段外加字幕。");
+   shiftStatus(message+"；只改本機試播，原檔不變。","ready");
+   if(exportText){
+    el("srt-shift-ready").value=exportText;el("srt-shift-copy").hidden=false;
+   }
+  }catch(e){shiftStatus(e.message||"無法套用字幕。","error");}
  }
  function releaseSound(job){
   job.controller.abort();job.probe.pause();job.probe.removeAttribute("src");job.probe.load();
@@ -466,13 +572,17 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
    catch{throw Error("字幕不是有效的 UTF-8 文字，請先另存為 UTF-8。");}
    if(generation!==subGen||!video)return;
    const parsed=parseSrt(raw),duration=video.duration;
-   if(parsed.some(c=>c.from>=duration||c.to>duration+.05))throw Error("字幕時間超出影片長度；請確認是否選錯檔案。");
    if(typeof VTTCue!=="function")throw Error("這個瀏覽器不支援本機字幕試播。");
-   track ||= video.addTextTrack("subtitles","本機字幕","zh-Hant");
-   for(const cue of parsed)track.addCue(new VTTCue(cue.from,cue.to,cue.caption));
-   cues=parsed;el("toggle-srt").disabled=false;showSrt(true);el("jump-sub-first").disabled=false;el("jump-sub-last").disabled=false;
-   el("cue-review").hidden=false;filterCues();
-   note("srt-note","已載入 "+cues.length+" 段字幕；時間落在影片範圍內。請試播核對內容與同步；也可隱藏 SRT，比對影片原有字幕。");
+   shiftBounds=acceptedOffsets(parsed,duration);
+   if(shiftBounds[0]>shiftBounds[1]&&!oldSrtFit(parsed))
+    throw Error("這份字幕範圍和影片不合，無法用固定偏移調整。請選同一部影片的 SRT。");
+   srtSource=parsed;shiftPanel.hidden=false;shiftPanel.open=!oldSrtFit(parsed);
+   const [min,max]=shiftBounds;
+   el("srt-shift-apply").disabled=min>max;
+   note("srt-shift-range",min>max?
+    "原稿可試播，但超出精確時間範圍，不能產生修正副本。":
+    "此影片可用 "+signed(min)+" 至 "+signed(max)+" 毫秒；範圍只代表時間放得下。");
+   enterOriginal(true);
   }catch(e){
    if(generation!==subGen)return;
    clearCaptions();srt.value="";note("srt-note",e.message||"字幕讀取失敗。");
@@ -480,6 +590,15 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  });
  function jump(where){if(video&&Number.isFinite(video.duration))video.currentTime=Math.min(Math.max(0,where),Math.max(0,video.duration-.001));}
  function jumpCue(c){if(c)jump(c.from+Math.min(.15,(c.to-c.from)/2));}
+ offsetField.addEventListener("input",()=>{
+  clearShiftCopy();
+  shiftStatus(appliedShift===null?"新偏移尚未套用。":"新偏移尚未套用；播放器仍使用上一個設定。");
+ });
+ el("srt-shift-apply").addEventListener("click",applySrtOffset);
+ el("srt-shift-reset").addEventListener("click",()=>{if(video&&srtSource.length)enterOriginal(false);});
+ el("srt-shift-select").addEventListener("click",()=>{
+  const field=el("srt-shift-ready");if(field.value){field.focus();field.select();}
+ });
  el("sound-start").addEventListener("click",checkSound);
  el("jump-start").addEventListener("click",()=>jump(0));
  el("jump-mid").addEventListener("click",()=>jump((video?.duration||0)/2));
