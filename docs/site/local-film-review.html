@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- CSP hashes deliberately pin the only script and style. Recalculate them when either block changes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RshShMCx2Z4XFcJZAxt5oDQADpPjPhOKcMxbjTuzS4Y='; style-src 'sha256-tHZrnlP+RuPuG1MAN+laEe34VVptG3kV3HGjINLbDas='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6sOf9FWKkUMXVW8RHJcn9UA2Yu94CV21ZWQf7vcCU+s='; style-src 'sha256-9On2fGyjV8/VHTWlFjz6UUgcqu6eQ/f0iobWLF23QH0='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>本機成片試播</title>
 <style>
 :root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.5 system-ui,"Noto Sans CJK TC",sans-serif}
@@ -14,6 +14,16 @@ small{color:#405975}label{font-weight:650}input{font:inherit;width:100%}
 button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px solid #a7bed8;border-radius:6px;padding:5px 8px;cursor:pointer;text-align:center}
 :focus-visible{outline:2px solid #176fbe;outline-offset:2px}button:disabled{opacity:.55;cursor:default}
 .sound-review{margin:12px 0 3px;padding:10px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
+.review-notes{margin:12px 0 3px;padding:10px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
+.review-notes summary{font-weight:700;cursor:pointer}.review-notes p{margin:6px 0;overflow-wrap:anywhere}
+.review-notes label{display:block;margin-top:6px}
+.review-notes textarea,.review-notes select{font:inherit;color:inherit;min-height:40px;padding:6px;border:1px solid #a7bed8;border-radius:5px}
+.review-notes textarea{display:block;width:100%;resize:vertical;max-height:210px}
+.review-notes select{max-width:100%}.review-notes textarea[readonly]{background:#f1f6fb}
+#review-note-items{list-style:none;padding:0;margin:8px 0}
+#review-note-items li{border:1px solid #d9e6f1;padding:7px;border-radius:6px;margin-top:6px;overflow-wrap:anywhere}
+#review-note-items li p{white-space:pre-wrap}.review-note-tag{font-size:.86em;color:#3f607e;font-weight:650}
+#review-note-status[data-state=error]{color:#8d2722;font-weight:600}
 .sound-review summary{font-weight:700;cursor:pointer}.sound-review p{margin:6px 0}
 .stream-review{margin:8px 0 3px;padding:8px;border:1px solid #d5e1ee;border-radius:6px;background:#fff}
 .stream-review h3{margin:0 0 4px;font-size:1rem}
@@ -85,6 +95,40 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  <button type="button" id="jump-sub-last" disabled>末句字幕</button>
  <button type="button" id="clear-preview">清除影片與字幕</button>
 </div>
+<details class="review-notes" id="review-notes" hidden>
+<summary>審片筆記｜記錄返工位置</summary>
+<p><small>暫停並記下要回去處理的時間，再用清單跳回。只改本機筆記，不改影片或字幕，也不會送出；換影片、關窗前請先複製。</small></p>
+<div class="actions">
+ <button id="review-note-anchor" type="button">暫停，標記目前時間</button>
+ <span id="review-note-time">尚未標記時間</span>
+</div>
+<label for="review-note-kind">要調整的項目</label>
+<select id="review-note-kind"><option value="voice">旁白／聲音</option><option value="image">畫面</option><option value="subtitle">字幕</option><option value="other">其他</option></select>
+<label for="review-note-text">要怎麼修？</label>
+<textarea id="review-note-text" rows="2" maxlength="500" placeholder="例如：這一段要重聽轉章的停頓"></textarea>
+<div class="actions">
+ <button id="review-note-add" type="button" disabled>加入筆記</button>
+ <button id="review-note-cancel" type="button" hidden>取消編輯</button>
+</div>
+<p id="review-note-status" role="status">選好時間再記筆記。</p>
+<ol id="review-note-items" aria-label="按影片時間排列的審片筆記"></ol>
+<details id="review-note-exchange">
+ <summary>複製交接單／重新匯入筆記</summary>
+ <p><small>純文字適合直接交給編輯。原片不超過 64 MiB 時，可另複製可匯入的 JSON；下次先選同一個 MP4，才會接受 JSON。它不是章節或 YouTube 資訊小卡。</small></p>
+ <label for="review-note-plain">審片交接單（純文字）</label>
+ <textarea id="review-note-plain" rows="4" readonly></textarea>
+ <div class="actions"><button id="review-note-copy" type="button" disabled>選取交接單</button>
+ <button id="review-note-export" type="button" disabled>準備可匯入的 JSON</button></div>
+ <p id="review-note-limit"></p>
+ <div id="review-note-json-out" hidden><label for="review-note-json-text">複製後自行另存為 UTF-8 .json</label>
+ <textarea id="review-note-json-text" rows="4" readonly spellcheck="false"></textarea>
+ <button id="review-note-json-select" type="button">選取 JSON</button></div>
+ <label for="review-note-import-file">重新匯入本機 JSON</label>
+ <input id="review-note-import-file" type="file" accept=".json,application/json" disabled>
+ <button id="review-note-import" type="button" disabled>匯入並取代目前筆記</button>
+ <p id="review-note-exchange-status" role="status"></p>
+</details>
+</details>
 <section class="stream-review" id="stream-review" aria-labelledby="stream-heading" hidden>
 <h3 id="stream-heading">MP4 容器串流</h3>
 <p id="stream-status" role="status">還沒有檢查檔案。</p>
@@ -766,8 +810,177 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
   }catch(e){if(current())note("sound-status","無法量到本機播放訊號；請用原播放器手動重聽。");}
   finally{if(soundRun===job){releaseSound(job);soundRun=null;button.disabled=false;button.textContent="重新抽查聲音";}}
  }
+ const notesPanel=el("review-notes"),noteText=el("review-note-text"),noteKind=el("review-note-kind");
+ const noteAdd=el("review-note-add"),noteList=el("review-note-items"),notePlain=el("review-note-plain");
+ const noteFile=el("review-note-import-file"),noteImport=el("review-note-import"),noteExport=el("review-note-export");
+ const noteJson=el("review-note-json-text"),noteJsonPanel=el("review-note-json-out");
+ const noteTypes=new Map([["voice","旁白／聲音"],["image","畫面"],["subtitle","字幕"],["other","其他"]]);
+ const notesFileLimit=64*1024**2,notesCountLimit=100,notesJsonLimit=192*1024;
+ let notesSession=null,notesRevision=0;
+ function noteFeedback(text,state=""){
+  const msg=el("review-note-status");msg.dataset.state=state;msg.textContent=text;
+ }
+ function hideNoteJson(){
+  noteJsonPanel.hidden=true;noteJson.value="";
+ }
+ function notesCanVerify(session){
+  return Boolean(session&&session.file.size<=notesFileLimit&&globalThis.crypto?.subtle?.digest);
+ }
+ function notesButtons(){
+  const session=notesSession,canVerify=notesCanVerify(session),busy=session?.busy;
+  noteFile.disabled=!canVerify||Boolean(busy);
+  noteImport.disabled=!canVerify||Boolean(busy)||!noteFile.files?.length;
+  noteExport.disabled=!canVerify||Boolean(busy)||!session?.items.length;
+  el("review-note-copy").disabled=!session?.items.length;
+  noteAdd.disabled=!session||session.at===null||!noteText.value.trim();
+ }
+ function resetNotes(){
+  ++notesRevision;notesSession=null;
+  noteText.value="";noteKind.value="voice";noteFile.value="";
+  notePlain.value="";noteList.replaceChildren();hideNoteJson();
+  notesPanel.open=false;notesPanel.hidden=true;el("review-note-exchange").open=false;
+  el("review-note-cancel").hidden=true;noteAdd.textContent="加入筆記";
+  note("review-note-exchange-status","");note("review-note-time","尚未標記時間");
+  noteFeedback("選好時間再記筆記。");notesButtons();
+ }
+ function openNotes(file,node){
+  notesSession={file,node,items:[],at:null,edit:null,lastId:0,hash:null,busy:false};
+  notesPanel.hidden=false;
+  note("review-note-limit",notesCanVerify(notesSession)?"JSON 會綁定完整原片，修改任何位元都須另開筆記。":
+   (file.size>notesFileLimit?"這部影片大於 64 MiB；仍可使用純文字交接單，不能匯入或建立綁定原片的 JSON。":"這個瀏覽器無法驗證原片；仍可使用純文字交接單。"));
+  notesButtons();
+ }
+ function resetNoteEditor(){
+  if(!notesSession)return;
+  notesSession.at=null;notesSession.edit=null;noteText.value="";
+  el("review-note-cancel").hidden=true;noteAdd.textContent="加入筆記";
+  note("review-note-time","尚未標記時間");notesButtons();
+ }
+ function notesChanged(){
+  ++notesRevision;hideNoteJson();note("review-note-exchange-status","");drawNotes();
+ }
+ function drawNotes(){
+  const session=notesSession;if(!session)return;
+  noteList.replaceChildren();
+  const banner="Audio 審片交接單｜本機筆記（非發佈資料）";
+  const text=[];
+  const action=(label,handler)=>{
+   const button=document.createElement("button");button.type="button";button.textContent=label;button.addEventListener("click",handler);return button;
+  };
+  session.items.sort((a,b)=>a.at-b.at||a.id-b.id);
+  for(const item of session.items){
+   const li=document.createElement("li"),head=document.createElement("div"),body=document.createElement("p"),actions=document.createElement("div");
+   const time=stamp(item.at/1000), tag=document.createElement("span");
+   tag.className="review-note-tag";tag.textContent=" "+noteTypes.get(item.kind);
+   body.textContent=item.text;actions.className="actions";
+   const seek=action(time,()=>{if(notesSession!==session)return;session.node.pause();jump(item.at/1000);});
+   seek.setAttribute("aria-label","跳到 "+time);
+   head.append(seek,tag);
+   actions.append(action("編輯",()=>{
+    if(notesSession!==session)return;
+    session.edit=item.id;session.at=item.at;noteKind.value=item.kind;noteText.value=item.text;
+    el("review-note-cancel").hidden=false;noteAdd.textContent="儲存修改";
+    note("review-note-time","編輯 "+time);noteFeedback("修改只會影響這一筆本機筆記。");
+    notesButtons();noteText.focus();
+   }),action("移除",()=>{
+    if(notesSession!==session)return;
+    session.items=session.items.filter(row=>row.id!==item.id);
+    if(session.edit===item.id)resetNoteEditor();
+    notesChanged();noteFeedback("已移除這一筆本機筆記。");el("review-note-anchor").focus();
+   }));
+   li.append(head,body,actions);noteList.append(li);
+   text.push(time+" ["+noteTypes.get(item.kind)+"] "+item.text.replace(/\n/g,"\n    "));
+  }
+  notePlain.value=text.length?[banner,...text].join("\n"):"";notesButtons();
+ }
+ function saveReviewNote(){
+  const session=notesSession,value=noteText.value.trim(),kind=noteKind.value;
+  if(!session||session.at===null||!value)return;
+  if(value.length>500||/[\u0000-\u0008\u000B-\u001F\u007F]/u.test(value)||!noteTypes.has(kind)){
+   noteFeedback("筆記須在 500 字內，且不含控制字元。","error");return;
+  }
+  const edit=session.edit;
+  if(edit===null&&session.items.length>=notesCountLimit){
+   noteFeedback("一本次審片最多 100 筆；請先複製交接單，再移除已處理筆記。","error");return;
+  }
+  const row={id:edit??++session.lastId,at:session.at,kind,text:value};
+  if(edit===null)session.items.push(row);
+  else session.items=session.items.map(item=>item.id===edit?row:item);
+  resetNoteEditor();notesChanged();noteFeedback(edit===null?"已加入本機筆記。":"已更新本機筆記。");el("review-note-anchor").focus();
+ }
+ async function currentFilmSha(session){
+  if(!notesCanVerify(session))throw Error("無法驗證目前選取的 MP4。");
+  if(session.hash)return session.hash;
+  const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",await session.file.arrayBuffer()));
+  return session.hash=Array.from(hash,b=>b.toString(16).padStart(2,"0")).join("");
+ }
+ async function noteExchange(operation){
+  const session=notesSession;
+  if(!notesCanVerify(session)||session.busy)return;
+  if(operation==="export"&&!session.items.length)return;
+  const revision=++notesRevision,picked=noteFile.files?.[0];
+  if(operation==="import"&&!picked)return;
+  session.busy=true;hideNoteJson();notesButtons();
+  note("review-note-exchange-status","正在本機核對原片…");
+  const current=()=>notesSession===session&&notesRevision===revision;
+  try{
+   let incoming=null;
+   if(operation==="import"){
+    if(!/\.json$/i.test(picked.name)||!picked.size||picked.size>notesJsonLimit)throw Error("請選擇 192 KiB 以內的審片筆記 JSON。");
+    try{incoming=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await picked.arrayBuffer()));}
+    catch{throw Error("這不是有效的 UTF-8 筆記 JSON。");}
+    const ref=incoming?.film;
+    if(incoming?.kind!=="audio-review-notes-v1"||!Number.isSafeInteger(ref?.bytes)||
+       !/^[a-f0-9]{64}$/u.test(String(ref?.sha256||""))||!Array.isArray(incoming?.notes)||
+       !incoming.notes.length||incoming.notes.length>notesCountLimit||
+       incoming.notes.some(item=>!Number.isSafeInteger(item?.time_ms)||item.time_ms<0||
+        item.time_ms/1000>=session.node.duration||!noteTypes.has(item.kind)||
+        typeof item.text!=="string"||!item.text.trim()||item.text.length>500||
+        /[\u0000-\u0008\u000B-\u001F\u007F]/u.test(item.text))){
+     throw Error("筆記格式或時間與這部影片不合；沒有取代目前筆記。");
+    }
+    if(ref.bytes!==session.file.size)throw Error("這份筆記屬於另一份 MP4；目前筆記保持不變。");
+   }
+   if(!current())return;
+   const sha=await currentFilmSha(session);
+   if(!current())return;
+   if(incoming){
+    if(incoming.film.sha256!==sha)throw Error("這份筆記屬於另一份 MP4；目前筆記保持不變。");
+    session.items=incoming.notes.map((item,i)=>({id:i+1,at:item.time_ms,kind:item.kind,text:item.text}));
+    session.lastId=session.items.length;resetNoteEditor();drawNotes();
+    note("review-note-exchange-status","已核對同一份 MP4 並取代為 "+session.items.length+" 筆本機筆記。");
+   }else{
+    const pack={kind:"audio-review-notes-v1",film:{bytes:session.file.size,sha256:sha},
+     notes:session.items.map(row=>({time_ms:row.at,kind:row.kind,text:row.text}))};
+    noteJson.value=JSON.stringify(pack,null,2);noteJsonPanel.hidden=false;
+    note("review-note-exchange-status","JSON 可複製；不含 MP4 檔案或雲端資訊。");
+   }
+  }catch(error){if(current())note("review-note-exchange-status",error.message||"無法讀取審片筆記。");}
+  finally{
+   session.busy=false;
+   if(notesSession===session){
+    if(!current()&&el("review-note-exchange-status").textContent==="正在本機核對原片…")note("review-note-exchange-status","內容已更新，請重新操作。");
+    notesButtons();
+   }
+  }
+ }
+ el("review-note-anchor").addEventListener("click",()=>{
+  const session=notesSession;
+  if(!session||session.node!==video)return;
+  session.node.pause();
+  session.at=Math.min(Math.max(0,Math.floor((video.duration-.001)*1000)),Math.max(0,Math.floor(video.currentTime*1000)));
+  note("review-note-time","標記 "+stamp(session.at/1000));notesButtons();noteText.focus();
+ });
+ noteText.addEventListener("input",notesButtons);
+ noteAdd.addEventListener("click",saveReviewNote);
+ el("review-note-cancel").addEventListener("click",()=>{resetNoteEditor();noteFeedback("已取消編輯。");});
+ el("review-note-copy").addEventListener("click",()=>{notePlain.focus();notePlain.select();});
+ el("review-note-json-select").addEventListener("click",()=>{noteJson.focus();noteJson.select();});
+ noteFile.addEventListener("change",notesButtons);
+ noteExport.addEventListener("click",()=>noteExchange("export"));
+ noteImport.addEventListener("click",()=>noteExchange("import"));
  function clearFilm(){
-  ++filmGen;clearStreamReview();clearSound();clearCaptions();resetChapterDraft();nav.hidden=true;srt.disabled=true;srt.value="";
+  ++filmGen;resetNotes();clearStreamReview();clearSound();clearCaptions();resetChapterDraft();nav.hidden=true;srt.disabled=true;srt.value="";
   if(video){video.pause();video.removeAttribute("src");video.load();}
   player.replaceChildren();video=null;track=null;
   if(media){URL.revokeObjectURL(media);media="";}
@@ -812,7 +1025,7 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
     node.hidden=false;nav.hidden=false;srt.disabled=false;el("yt-chapter-review").hidden=false;el("sound-review").hidden=false;
     note("video-note","已讀到影片長度 "+stamp(node.duration)+"，畫面 "+node.videoWidth+" × "+node.videoHeight+"。請按播放抽查。");
     note("srt-note","可選擇 UTF-8 字幕。未選擇前不顯示字幕。");
-    void inspectStreams(file,generation,node);
+    openNotes(file,node);void inspectStreams(file,generation,node);
    },{once:true});
    node.addEventListener("play",()=>{
     if(!soundRun)return;
