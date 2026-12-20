@@ -250,3 +250,6 @@
 
 #sample-proof-host iframe{display:block;width:100%;height:590px;margin-top:.5rem;border:1px solid #d6e0ea;border-radius:9px;background:#f7faff}
 @media(max-width:620px){#sample-proof-host iframe{height:645px}}
+
+/* Native select/range work with touch, keys and assistive technology. */
+.cover-composition{box-sizing:border-box;margin:10px 0;padding:8px 12px 12px;min-width:0;border:1px solid #dfe6f1;border-radius:10px}.cover-composition label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cover-composition select{max-width:100%}.cover-position{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px}.cover-position label{grid-column:1/-1}.cover-position input[type=range]{width:100%;min-width:0;margin:0;min-height:44px;touch-action:pan-y}.cover-position output{font-variant-numeric:tabular-nums;min-width:3em;text-align:center}.cover-position button{padding:.45rem .65rem}.cover-position[hidden],.cover-composition[hidden]{display:none}

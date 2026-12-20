@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>AUDIO · 有聲小說製作平台</title>
-<link rel="stylesheet" href="./style.css?v=20261220-original-sample-player">
+<link rel="stylesheet" href="./style.css?v=20261220-cover-composition">
 </head>
 <body>
 <div class="layout">
@@ -328,13 +328,23 @@
 <dialog id="manual-cover-dialog" class="editor-dialog" aria-labelledby="manual-cover-title">
 <h2 id="manual-cover-title">手動封面 · 1280×720</h2>
 <p id="manual-cover-book" class="muted"></p>
-<p class="muted">圖片在瀏覽器本機裁切成 JPEG，按「送出並套用封面」後會安全上傳至後端，再由 GitHub Actions 套用至小說設定。不須開啟 GitHub 或手動附圖。</p>
+<p class="muted">取景、預覽和下載都在本機完成。只有按「送出並套用封面」才會提交到雲端。</p>
 <label>選取 JPG、PNG、WEBP 圖片<input type="file" accept="image/jpeg,image/png,image/webp" id="manual-cover-file"></label>
-<canvas id="manual-cover-canvas" width="1280" height="720" aria-label="手動封面中央裁切預覽"></canvas>
-<p id="manual-cover-status" class="muted">請先選擇封面圖片</p>
+<fieldset id="manual-cover-layout" class="cover-composition" hidden disabled>
+<legend>封面構圖</legend>
+<label>畫面填法 <select id="manual-cover-fit"><option value="crop">填滿畫面（可移動取景）</option><option value="contain">保留整張圖片（深色留邊）</option></select></label>
+<div id="manual-cover-position-field" class="cover-position">
+<label for="manual-cover-position" id="manual-cover-axis">裁切位置</label>
+<input type="range" id="manual-cover-position" min="0" max="100" step="1" value="50">
+<output id="manual-cover-position-value" for="manual-cover-position">50%</output>
+<button id="manual-cover-center" type="button" class="secondary">回中央</button>
+</div>
+</fieldset>
+<canvas id="manual-cover-canvas" width="1280" height="720" role="img" aria-label="最後輸出的 16:9 封面預覽"></canvas>
+<p id="manual-cover-status" class="muted" role="status">請先選擇封面圖片</p>
 <div class="dialog-actions"><button id="manual-cover-close" type="button" class="secondary">取消</button>
-<button id="manual-cover-download" type="button" class="secondary" disabled>下載裁切後 JPEG</button>
-<button id="manual-cover-copy" type="button" class="secondary" disabled>複製 JPEG 圖片</button>
+<button id="manual-cover-download" type="button" class="secondary" disabled>下載這張 JPEG</button>
+<button id="manual-cover-copy" type="button" class="secondary" disabled>複製預覽圖片</button>
 <button id="manual-cover-submit" type="button" disabled>送出並套用封面</button></div>
 </dialog>
 <dialog id="review-dialog" class="editor-dialog review-wide" aria-labelledby="review-title">
@@ -395,5 +405,5 @@
 <footer>資料由 GitHub API 即時讀取；GitHub Pages 不會在瀏覽器執行 Python、TTS 或影片轉檔。</footer>
 </main>
 </div>
-<script src="./run-evidence.js?v=20261220-exact-run-state" defer></script><script src="./app.js?v=20261220-original-sample-player" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./artifact-zip-review.js?v=20261220-original-sample-player" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261220-dispatch-preview" defer></script><script src="./portable-draft.js?v=20261220-portable-draft" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261201-manual-preview-01" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
+<script src="./run-evidence.js?v=20261220-exact-run-state" defer></script><script src="./app.js?v=20261220-original-sample-player" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./artifact-zip-review.js?v=20261220-original-sample-player" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261220-dispatch-preview" defer></script><script src="./portable-draft.js?v=20261220-portable-draft" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261220-cover-composition" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
 </body></html>
