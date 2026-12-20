@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- CSP hashes deliberately pin the only script and style. Recalculate them when either block changes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QanTrkpjCpoz97Ps7PQcFKxTrvhUIEZEBbMCr9dqQQE='; style-src 'sha256-Lmo0c7DqsehuVxHaoo9vnry9gzLhc0DJuvuqoaTCE+U='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2MQMtbMbuyJKL41WR4kA1Y2y99n4UIvpfGmQo7lg8mA='; style-src 'sha256-K8ACsKllLNY6pmviyvh9oKiYsZC/Iqysm7QRuzS6RfY='; media-src blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>本機成片試播</title>
 <style>
 :root{color-scheme:light;background:#f7faff;color:#203953;font:15px/1.5 system-ui,"Noto Sans CJK TC",sans-serif}
@@ -47,6 +47,14 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
 @media(min-width:580px){#yt-chapter-markers{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .states{display:grid;gap:8px;margin:12px 0}.states>div{min-width:0;background:white;border:1px solid #d5e1ee;border-radius:6px;padding:8px}
 .states p{overflow-wrap:anywhere}#player video{display:block;width:100%;max-height:340px;background:#152535;border-radius:6px}
+.listing-draft input:not([type=file]){padding:6px 8px;min-height:40px;border:1px solid #a7bed8;border-radius:5px;color:inherit}
+.listing-draft input[readonly]{background:#f1f6fb}
+.listing-draft p{margin:6px 0;overflow-wrap:anywhere}
+.listing-import{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.listing-import input{max-width:100%;width:auto}
+#yt-listing-check-status[data-state=error],#yt-listing-import-status[data-state=error]{color:#8d2722;font-weight:650}
+#yt-listing-check-status[data-state=ready]{color:#176142;font-weight:650}
+#yt-listing-linked{padding:4px 7px;background:#edf6ff;border-radius:5px;margin-top:6px}
 #player:empty{display:none}.actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 @media(min-width:580px){.states{grid-template-columns:1fr 1fr}}
 </style>
@@ -116,7 +124,7 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
 <button id="yt-chapter-check" type="button">用這部影片檢查章節</button>
 <p id="yt-chapter-status" role="status">還沒檢查章節。</p>
 <div id="yt-chapter-checked" hidden>
- <p><small>請點時間抽查各段畫面。章節與其他說明合計須在 5,000 字內。這是本機檢查，不代表與所選作品相符或已提交 YouTube。</small></p>
+ <p><small>請點時間抽查各段畫面。章節與其他說明合計另在下方檢查。這是本機檢查，不代表與所選作品相符或已提交 YouTube。</small></p>
  <ol id="yt-chapter-markers" aria-label="說明欄章節的抽查位置"></ol>
  <div class="cue-page" id="yt-chapter-pager" hidden>
   <button type="button" id="yt-chapter-prev">上一組章節</button>
@@ -126,6 +134,33 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  <label for="yt-chapter-ready">說明欄章節文字（可自行複製）</label>
  <textarea id="yt-chapter-ready" spellcheck="false" rows="3" readonly></textarea>
  <button id="yt-chapter-select" type="button">選取章節文字</button>
+ <button id="yt-listing-add-chapters" type="button">加到完整說明</button>
+</div>
+</details>
+<details class="yt-draft listing-draft" id="yt-listing-review">
+<summary>YouTube 標題與完整說明｜本機草稿</summary>
+<p><small>匯入舊工具的標題／說明文字，或直接編輯。這裡不登入、不上傳，也不會建立資訊小卡。離開這個視窗就清除草稿。</small></p>
+<label for="yt-listing-files">匯入舊工具的 youtube_title.txt ＋ youtube_description.txt，或單一 listing-draft.txt</label>
+<div class="listing-import"><input id="yt-listing-files" type="file" accept=".txt,text/plain" multiple>
+<button type="button" id="yt-listing-import" disabled>以所選文字檔取代草稿</button></div>
+<p id="yt-listing-import-status" role="status"></p>
+<label for="yt-listing-title">影片標題</label>
+<input type="text" id="yt-listing-title" maxlength="1000" autocomplete="off" spellcheck="false" aria-describedby="yt-listing-title-count">
+<p id="yt-listing-title-count"></p>
+<label for="yt-listing-body">說明文字（可留白）</label>
+<textarea id="yt-listing-body" rows="4" maxlength="24000" spellcheck="false" aria-describedby="yt-listing-body-count"></textarea>
+<div id="yt-listing-linked" hidden>
+ <p>已附上對目前 MP4 檢查過格式的章節。換片或重改章節後，需要重新附上。</p>
+ <button id="yt-listing-unlink" type="button">移除附加章節</button>
+</div>
+<p id="yt-listing-body-count"></p>
+<p><small>YouTube 文件分別列 5,000 字元和 5,000 UTF-8 位元組兩種寫法；因專案用 API，本機交付以兩者都不超過為準，不會替你截斷文字。</small></p>
+<p id="yt-listing-check-status" role="status">先填影片標題。</p>
+<div id="yt-listing-output" hidden>
+ <p>可分別選取並複製，不含草稿備註；這不保證 YouTube 已驗收。</p>
+ <div class="actions"><button id="yt-listing-select-title" type="button">選取標題</button><button id="yt-listing-select-body" type="button">選取完整說明</button></div>
+ <label for="yt-listing-ready-title">可複製的標題</label><input id="yt-listing-ready-title" readonly>
+ <label for="yt-listing-ready-body">可複製的完整說明</label><textarea id="yt-listing-ready-body" rows="4" readonly></textarea>
 </div>
 </details>
 </main>
@@ -143,8 +178,87 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  const cueLimit=10,ytChapterLimit=8;
  let ytChapters=[],ytPage=0;
  const ytDraft=el("yt-chapter-draft");
+ const listingFiles=el("yt-listing-files"),listingImport=el("yt-listing-import");
+ const listingTitle=el("yt-listing-title"),listingBody=el("yt-listing-body");
+ const listingOutput=el("yt-listing-output"),listingReadyTitle=el("yt-listing-ready-title"),listingReadyBody=el("yt-listing-ready-body");
+ const listingCheckStatus=el("yt-listing-check-status");
+ let listingRevision=0,listingChapters="";
+ const hasMarkers=value=>/(?:^|\n)\s*(?:\d{1,5}:)?[0-5]?\d:[0-5]\d[ \t]+\S/u.test(value);
+ const cleanLineEndings=value=>value.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n");
+ const byteCount=value=>new TextEncoder().encode(value).length;
  const searchKey=s=>String(s).normalize("NFKC").toLowerCase();
  function note(id,value){el(id).textContent=value;}
+ function checkListing(){
+  const title=listingTitle.value.trim(), intro=cleanLineEndings(listingBody.value).trim();
+  const full=[intro,listingChapters].filter(Boolean).join("\n\n");
+  const titleChars=Array.from(title).length,descChars=Array.from(full).length,descBytes=byteCount(full);
+  note("yt-listing-title-count",titleChars+"／100 字元");
+  note("yt-listing-body-count","完整說明："+descChars+"／5,000 字元；"+descBytes+"／5,000 UTF-8 位元組");
+  el("yt-listing-linked").hidden=!listingChapters;
+  delete listingCheckStatus.dataset.state;
+  const badText=/[<>\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u;
+  let error="";
+  if(!title)error="先填影片標題。";
+  else if(titleChars>100)error="標題超過 100 字元，請縮短後再複製。";
+  else if(badText.test(title)||badText.test(full))error="標題或說明含半形 <、> 或不可用的控制字元。";
+  else if(listingChapters&&hasMarkers(intro))error="已有手動時間碼，不能再附加第二份章節。請保留其中一份。";
+  else if(descChars>5000||descBytes>5000)error="完整說明超出本機交付上限；請縮短，不會自動截斷任何內容。";
+  if(error){
+   listingOutput.hidden=true;listingReadyTitle.value="";listingReadyBody.value="";
+   if(title||intro)listingCheckStatus.dataset.state="error";
+   note("yt-listing-check-status",error);
+   return;
+  }
+  listingReadyTitle.value=title;listingReadyBody.value=full;listingOutput.hidden=false;
+  listingCheckStatus.dataset.state="ready";
+  note("yt-listing-check-status","欄位格式已通過本機預檢，未送出。"+(!listingChapters&&hasMarkers(intro)?"說明內已有時間碼，這些手動文字未與目前影片核對。":""));
+ }
+ function detachListingChapters(){
+  if(!listingChapters)return;
+  listingChapters="";checkListing();
+ }
+ function listingEdit(){
+  ++listingRevision;
+  listingImport.disabled=!listingFiles.files?.length;
+  const status=el("yt-listing-import-status");
+  if(status.textContent==="正在本機讀取文字檔…")status.textContent="已保留目前編輯，沒有套用選取的檔案。";
+  checkListing();
+ }
+ async function readListingFile(file){
+  if(!file||file.size>64*1024)throw Error("每個文字檔需是 64 KiB 以內的 UTF-8 檔案。");
+  try{return cleanLineEndings(new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()));}
+  catch(e){throw Error("無法讀取有效的 UTF-8 文字檔，舊草稿保留。");}
+ }
+ async function importListing(){
+  const files=Array.from(listingFiles.files||[]), generation=++listingRevision;
+  if(!files.length)return;
+  listingImport.disabled=true;
+  const status=el("yt-listing-import-status");
+  delete status.dataset.state;
+  status.textContent="正在本機讀取文字檔…";
+  try{
+   const names=files.map(file=>file.name.toLowerCase());
+   let title,body;
+   if(names.length===1&&names[0]==="listing-draft.txt"){
+    const whole=await readListingFile(files[0]);
+    const parsed=/^影片標題 \/ Title\n([^\n]+)\n\n影片說明 \/ Description\n([\s\S]*?)\n\n本機草稿 \/ Local draft only[^\n]*(?:\n[\s\S]*)?$/u.exec(whole);
+    if(!parsed)throw Error("找不到 Audio 草稿的標題和說明區段。可改用舊工具的兩個純文字檔。");
+    [,title,body]=parsed;
+   }else if(names.length===2&&new Set(names).size===2&&names.includes("youtube_title.txt")&&names.includes("youtube_description.txt")){
+    [title,body]=await Promise.all(["youtube_title.txt","youtube_description.txt"].map(name=>readListingFile(files[names.indexOf(name)])));
+   }else throw Error("請選單一 listing-draft.txt，或同時選 youtube_title.txt 與 youtube_description.txt。");
+   if(generation!==listingRevision)return;
+   if(!title.trim()||/[\r\n]/u.test(title.trim()))throw Error("影片標題檔須有一行標題。");
+   if(title.trim().length>1000||body.length>24000)throw Error("文字檔超過可編輯長度，請先縮短再匯入。");
+   listingTitle.value=title.trim();listingBody.value=body;
+   listingChapters="";checkListing();
+   status.textContent="已在本機帶入標題和說明；未上傳。";
+  }catch(e){
+   if(generation===listingRevision){status.dataset.state="error";status.textContent=e.message;}
+  }finally{
+   if(generation===listingRevision)listingImport.disabled=!listingFiles.files?.length;
+  }
+ }
  function stamp(seconds){
    const ms=Math.round(seconds*1000),rest=ms%1000,s=Math.floor(ms/1000);
    const two=n=>String(n).padStart(2,"0");
@@ -178,6 +292,7 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
   return {rows,exported};
  }
  function clearChapterDraftResult(message,theme=""){
+  detachListingChapters();
   ytChapters=[];ytPage=0;
   el("yt-chapter-markers").replaceChildren();
   el("yt-chapter-page").textContent="";
@@ -516,6 +631,23 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
   if(media){URL.revokeObjectURL(media);media="";}
   note("srt-note","先開啟影片，再選擇 UTF-8 字幕。");
  }
+ listingFiles.addEventListener("change",()=>{
+  ++listingRevision;listingImport.disabled=!listingFiles.files?.length;
+  const status=el("yt-listing-import-status");status.textContent="";delete status.dataset.state;
+ });
+ listingImport.addEventListener("click",importListing);
+ listingBody.addEventListener("input",listingEdit);
+ listingTitle.addEventListener("input",listingEdit);
+ el("yt-listing-select-title").addEventListener("click",()=>{listingReadyTitle.focus();listingReadyTitle.select();});
+ el("yt-listing-select-body").addEventListener("click",()=>{listingReadyBody.focus();listingReadyBody.select();});
+ el("yt-listing-unlink").addEventListener("click",()=>{detachListingChapters();el("yt-listing-body").focus();});
+ el("yt-listing-add-chapters").addEventListener("click",()=>{
+  if(!ytChapters.length||!video)return;
+  listingChapters=el("yt-chapter-ready").value;
+  el("yt-listing-review").open=true;checkListing();
+  listingBody.focus();
+ });
+ checkListing();
  mp4.addEventListener("change",async ()=>{
   const file=mp4.files?.[0];clearFilm();const generation=filmGen;
   if(!file){note("video-note","尚未選擇影片。");return;}
@@ -615,7 +747,12 @@ button{min-height:40px;font:inherit;color:#1a3f64;background:#fff;border:1px sol
  el("yt-chapter-next").addEventListener("click",()=>{if((ytPage+1)*ytChapterLimit<ytChapters.length){++ytPage;showChapterDraftPage();}});
  el("yt-chapter-select").addEventListener("click",()=>{const text=el("yt-chapter-ready");text.focus();text.select();});
  el("clear-preview").addEventListener("click",()=>{clearFilm();mp4.value="";note("video-note","已清除影片、字幕與章節草稿。");mp4.focus();});
- window.addEventListener("pagehide",clearFilm);
+ window.addEventListener("pagehide",()=>{
+  clearFilm();++listingRevision;
+  listingFiles.value="";listingTitle.value="";listingBody.value="";
+  listingImport.disabled=true;el("yt-listing-review").open=false;
+  note("yt-listing-import-status","");checkListing();
+ });
 })();
 </script>
 </body>

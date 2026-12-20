@@ -537,7 +537,7 @@ function toggleLocalFilm(){
  frame.title="本機成片試播（不會上傳）";
  frame.setAttribute("sandbox","allow-scripts");
  frame.referrerPolicy="no-referrer";
- frame.src="./local-film-review.html?v=20261220-srt-shift";
+ frame.src="./local-film-review.html?v=20261220-listing-preflight";
  host.replaceChildren(frame);host.hidden=false;
  button.setAttribute("aria-expanded","true");button.textContent="關閉並清除本機試播";
 }
