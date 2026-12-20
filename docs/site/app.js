@@ -1,5 +1,6 @@
 "use strict";
 const REPO="lab-google/audiobook-generator",API="https://api.github.com/repos/"+REPO,QUEUE_BRANCH="automation-state",QUEUE_PATH="audiobook-queue.json";
+let exactProgressEvidence=null, progressDetailsRevision=0;
 const SOURCES=[
 {id:"hjwzw",name:"黃金屋",hosts:["tw.hjwzw.com","www.hjwzw.com","hjwzw.com"]},
 {id:"shuba69",name:"69 書吧",hosts:["69shuba.com","www.69shuba.com"]},
@@ -96,8 +97,11 @@ function stageBadge(task,name){
  const label=({completed:"✓",running:"進行中",dispatching:"啟動中",failed:"失敗",pending:"待執行",skipped:"略過"})[s]||s;
  // Manual-review tasks may preserve the last progress snapshot. This is not
  // a live running signal and must not suggest waiting instead of inspection.
- if(name==="processing"&&task.status==="needs_attention"&&["running","dispatching"].includes(s))
-  return "待查（上次顯示"+label+"）";
+ if(name==="processing"&&["running","dispatching"].includes(s)){
+  if(task.status==="needs_attention")return "待查（上次顯示"+label+"）";
+  if(["completed","stopped","interrupted","paused","waiting_retry"].includes(task.status))
+   return "歷史紀錄（上次顯示"+label+"）";
+ }
  return label;
 }
 function recoveryWindow(task, now=Date.now()){
@@ -320,6 +324,7 @@ function reviewOutputFiles(state,result,runId){
  const fallback={
   "no-run":["這筆作品沒有已確認的後製 Run，無法判定。","歷史 Run 只供參考，不能代替已確認的後製紀錄。先由進度核對，不要因為這裡無資料就重做。"],
   loading:["正在讀取後製 Run 的附件清單…","讀取完成前不判定檔案是否缺少。"],
+  "pending-run":["這次後製尚未結束，附件可能未產生或仍在登錄。","先等執行結果；現在清單未見檔案，不表示檔案遺失或需要重做。"],
   unavailable:["暫時查不到附件清單。","這不表示檔案不存在。請先重試讀取或由已有存取權的人查原執行；不要直接重做。"]
  }[state];
  let mp4,srt,workers,advice;
@@ -354,8 +359,11 @@ function reviewOutputFiles(state,result,runId){
  }
 }
 function showPostArtifacts(state,result=null,runId="",jobs=null,task=null){
+ const evidence=window.audioRunEvidence;
+ const matching=exactProgressEvidence?.key===evidence?.key(task)?exactProgressEvidence?.result:null;
+ state=evidence?.attachmentState(state,matching)||state;
  reviewOutputFiles(state,result,runId);
- window.audioZipReview?.update(state,result,runId,jobs,task);
+ window.audioZipReview?.update(state==="pending-run"?"loading":state,result,runId,jobs,task);
  const summary=$("post-evidence-summary"),next=$("post-evidence-next"),open=$("post-evidence-open");
  if(!summary||!next||!open)return;
  let status="",guidance="";
@@ -366,6 +374,9 @@ function showPostArtifacts(state,result=null,runId="",jobs=null,task=null){
  }else if(state==="loading"){
   status="正在核對這個後製 Run 的附件清單…";
   guidance="讀取完成前，先不要把查不到附件當作要重做。";
+ }else if(state==="pending-run"){
+  status=matching.kind==="queued"?"後製還在等執行，現在不判定附件缺少。":"後製確認執行中，附件可能還會新增。";
+  guidance="清單尚未見到影片或字幕，不是檔案遺失。先等這次執行結果，不必重送。";
  }else if(state==="unavailable"){
   status="這次後製的附件清單暫時無法核對。";
   guidance="這不是附件不存在，也不能判定需重做。可用上方重新整理再查一次。";
@@ -375,29 +386,63 @@ function showPostArtifacts(state,result=null,runId="",jobs=null,task=null){
   const workers=new Set(names.map(n=>/^(?:manifest|mp4|video)-worker-([0-9]+)$/.exec(n)?.[1]).filter(n=>n!==undefined));
   const end=names.includes("final-merge");
   const complete=Number.isSafeInteger(result.total_count)&&result.total_count>=0&&result.total_count===result.artifacts.length;
-  status=workers.size?"已列出 "+workers.size+" 組工作機的附件；不代表章節或影片已驗證。"
+  status=complete&&rows.length===0&&evidence?.terminal.has(matching?.kind)?
+   "後製已結束，這次已讀取的清單沒有未過期項目。":
+   workers.size?"已列出 "+workers.size+" 組工作機的附件；不代表章節或影片已驗證。"
    :(complete?"這個後製 Run 的可用清單未列出工作機附件。":"目前這一頁未列出工作機附件；清單可能不完整。");
   guidance=end?"已列出合併紀錄附件，內容尚未核對，也不代表已上傳。"
-   :(complete?"清單未列出可用的合併紀錄附件；先核對失敗章節，不能據此判定要重做全部。"
+   :(complete?"清單未列出可用的合併紀錄附件；先核對執行結果，不能據此判定成品不存在或需重做全部。"
    :"目前這一頁未列出可用的合併紀錄附件；不能當作附件不存在或需要重做。");
  }
  if(summary.textContent!==status)text(summary,status);
  if(next.textContent!==guidance)text(next,guidance);
 }
 
+async function lookupExactProgressRun(task,exactRun,stillOpen){
+ const service=window.audioRunEvidence,key=service?.key(task);
+ if(!service||!key||!exactRun)return null;
+ let result;
+ try{
+  const item=await request("/actions/runs/"+encodeURIComponent(exactRun));
+  result=service.evaluate(task,item);
+ }catch{
+  result=service.empty("unavailable",exactRun);
+ }
+ if(!stillOpen())return null;
+ exactProgressEvidence={key,result};
+ renderProgressSummary(task);
+ return result;
+}
+
 async function renderRunJobDetails(task,refreshArtifacts=true){
- const generation=progressGeneration;
+ const generation=progressGeneration, detailsRevision=++progressDetailsRevision;
  progressLastJobsCheck=Date.now();
  const container=$("progress-jobs");container.replaceChildren();
  const artifactsBox=$("progress-artifacts");
- const n=Number(task.processing_run_id);
- const exactRun=Number.isSafeInteger(n)&&n>0?String(n):"";
- const active=()=>generation===progressGeneration&&$("progress-dialog").open&&progressJobRuns===progressRunIds(task);
+ const service=window.audioRunEvidence;
+ const exactRun=service?.id(task.processing_run_id)||"";
+ const prior=exactProgressEvidence?.key===service?.key(task)?exactProgressEvidence?.result:null;
+ const active=()=>generation===progressGeneration&&detailsRevision===progressDetailsRevision&&
+  $("progress-dialog").open&&progressTaskId===task.task_id&&progressJobRuns===progressRunIds(task);
  if(refreshArtifacts){artifactsBox.replaceChildren();showPostArtifacts(exactRun?"loading":"no-run",null,exactRun,null,task);}
+ const lookup=lookupExactProgressRun(task,exactRun,active);
+ const updateExactArtifacts=async runId=>{
+  if(String(runId)!==exactRun)return refreshArtifacts;
+  const answer=await lookup;
+  if(!active())return false;
+  const nextTerminal=service?.terminal.has(answer?.kind);
+  // A background status refresh that just observed terminal status must see
+  // the final artifact list once. The usual five-minute poll consumes no
+  // extra attachment fetch for each sibling run.
+  if(!refreshArtifacts&&nextTerminal&&(!service.terminal.has(prior?.kind)||prior?.attempt!==answer.attempt)){
+   artifactsBox.replaceChildren();return true;
+  }
+  return refreshArtifacts;
+ };
  const ids=[...new Set([task.scrape_run_id,task.cover_run_id,task.processing_run_id,task.run_id].filter(Boolean))];
  if(!ids.length){text(container,"目前尚無已啟動的 GitHub Actions");return;}
  for(const runId of ids){
-  if(generation!==progressGeneration||!$("progress-dialog").open)return;
+  if(!active())return;
   const section=document.createElement("section");section.className="progress-job-section";
   const heading=document.createElement("a");heading.href="https://github.com/"+REPO+"/actions/runs/"+encodeURIComponent(runId);
   heading.target="_blank";heading.rel="noopener noreferrer";heading.textContent="Run #"+runId+" — 查看站內執行狀態";section.append(heading);
@@ -412,7 +457,12 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
    const jobs=Array.isArray(data.jobs)?data.jobs:[];
    if(!jobs.length){
     display.textContent="目前尚無 Job 記錄";
-    if(refreshArtifacts&&String(runId)===exactRun)showPostArtifacts("unavailable",null,exactRun,null,task);
+    if(String(runId)===exactRun){
+     const due=await updateExactArtifacts(runId);
+     if(!active())return;
+     if(due||exactProgressEvidence?.result?.kind==="queued"||exactProgressEvidence?.result?.kind==="running")
+      showPostArtifacts("unavailable",null,exactRun,null,task);
+    }
     continue;
    }
    const lines=[];
@@ -421,7 +471,8 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
     for(const step of job.steps||[])lines.push("   "+(step.conclusion==="success"?"✓":step.conclusion==="failure"?"✕":"·")+" "+step.name+"　"+(step.conclusion||step.status||""));
    }
    display.textContent=lines.join("\n");
-   if(!refreshArtifacts)continue;
+   if(!await updateExactArtifacts(runId))continue;
+   if(!active())return;
    try{
     const res=await request("/actions/runs/"+encodeURIComponent(runId)+"/artifacts?per_page=100");
     if(!active())return;
@@ -439,7 +490,11 @@ async function renderRunJobDetails(task,refreshArtifacts=true){
    }
   }catch(e){
    if(!active())return;
-   if(refreshArtifacts&&String(runId)===exactRun)showPostArtifacts("unavailable",null,exactRun,null,task);
+   if(String(runId)===exactRun){
+    await lookup;
+    if(!active())return;
+    showPostArtifacts("unavailable",null,exactRun,null,task);
+   }
    display.textContent="Job 詳細資料目前無法公開讀取："+e.message;
   }
  }
@@ -463,16 +518,9 @@ function productionPreflight(task) {
  return {state:"ready",detail:"本次原稿、封面與已有審核紀錄一致，可送出後製請求；不代表全章、影片或 YouTube 已驗證。"};
 }
 function postProductionReceipt(t){
- const id=Number(t.processing_run_id);
- if(!Number.isSafeInteger(id)||id<=0)
-  return "後製 Run：尚未確認；原稿或封面的 Run 不代表影片已開始。";
- const run=latestRuns.find(r=>Number(r.id)===id&&r.event==="workflow_dispatch"&&r.head_branch==="main"&&
-  r.path===".github/workflows/audiobook.yml");
- if(!run)return "後製 Run #"+id+"：作品已記錄，GitHub 的執行狀態尚未同步。";
- const status=run.status==="completed"
-  ?(run.conclusion==="success"?"成功結束（不代表已上傳）":"已結束，未成功")
-  :({queued:"等待執行",in_progress:"執行中",waiting:"等待執行"}[run.status]||"執行階段尚未確認");
- return "後製 Run #"+id+"：GitHub 回報"+status+"。";
+ const evidence=window.audioRunEvidence;
+ const current=exactProgressEvidence?.key===evidence?.key(t)?exactProgressEvidence?.result:null;
+ return evidence?.receipt(t,current)||"後製狀態未確認。";
 }
 let localFilmIdentity="";
 function closeLocalFilm(){
@@ -547,7 +595,10 @@ async function pollProgressNow(forceJobs=false){
   }
   renderProgressSummary(task);
   const runIds=progressRunIds(task);
-  if(forceJobs||runIds!==progressJobRuns||(["preparing_assets","running","processing","dispatching","waiting_review","canceling"].includes(task.status)&&Date.now()-progressLastJobsCheck>=300000)){
+  const exact=exactProgressEvidence?.key===window.audioRunEvidence?.key(task)?exactProgressEvidence?.result:null;
+  const running=["preparing_assets","running","processing","dispatching","waiting_review","canceling"].includes(task.status)||
+   exact?.kind==="running"||exact?.kind==="queued";
+  if(forceJobs||runIds!==progressJobRuns||(running&&Date.now()-progressLastJobsCheck>=300000)){
    const refreshArtifacts=forceJobs||runIds!==progressJobRuns;
    progressJobRuns=runIds;
    await renderRunJobDetails(task,refreshArtifacts);
@@ -568,7 +619,7 @@ window.audioOpenOutputReview=openOutputReview;
 async function showProgress(id,view){
  const t=[...queueTasks(),...(queue?.completed||[])].find(x=>x.task_id===id);
  if(!t)throw Error("找不到任務");
- progressGeneration++;progressTaskId=id;progressJobRuns=progressRunIds(t);
+ progressGeneration++;progressTaskId=id;progressJobRuns=progressRunIds(t);exactProgressEvidence=null;
  if(progressTimer!==null){clearTimeout(progressTimer);progressTimer=null;}
  renderProgressSummary(t);
  text($("progress-auto-status"),"工作步驟載入中；佇列將每 15 秒自動同步");
