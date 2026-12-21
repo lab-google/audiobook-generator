@@ -172,7 +172,6 @@ function buildTaskRow(task,index){
   if(task.status==="queued")div.append(makeBtn("暫停",id=>window.setTaskState(id,"paused"),task.task_id));
   else div.append(makeBtn("重新排程",window.requeueTask,task.task_id));
   if(["paused","interrupted","stopped"].includes(task.status))div.append(makeBtn("標為已完成",window.markCompleted,task.task_id));
-  div.append(makeBtn("刪除",window.deleteTask,task.task_id));
  }
  if(canEditAfterCancel(task))div.append(makeBtn("編輯並重新排程",openEditor,task.task_id));
  if(task.status==="waiting_retry")
@@ -180,6 +179,11 @@ function buildTaskRow(task,index){
  if(task.status==="needs_attention"){
   div.append(makeBtn("檢查失敗原因",showProgress,task.task_id));
   div.append(makeBtn("重新排程",window.requeueTask,task.task_id));
+ }
+ if(["queued","paused","interrupted","stopped","needs_attention","waiting_review","waiting_retry"].includes(task.status)){
+  const delBtn=makeBtn("刪除",window.deleteTask,task.task_id);
+  delBtn.classList.add("danger-btn");
+  div.append(delBtn);
  }
  tr.classList.toggle("gui-selected-row",selectedPending.has(task.task_id));
  tr.addEventListener("click",event=>{if(event.target.closest("button,input,a,select,textarea"))return;

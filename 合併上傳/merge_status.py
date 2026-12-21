@@ -94,7 +94,7 @@ def collect_status(repo_id, token, run_gh, limit=50):
     from huggingface_hub import HfApi, hf_hub_download
 
     runs = json.loads(run_gh(
-        "run", "list", "--repo", "hub-google/audiobook-generator", "--workflow", "merge-hf-book.yml",
+        "run", "list", "--repo", "lab-google/audiobook-generator", "--workflow", "merge-hf-book.yml",
         "--event", "workflow_dispatch", "--limit", str(limit),
         "--json", "databaseId,displayTitle,status,conclusion,createdAt,updatedAt,url",
     ))
@@ -107,7 +107,7 @@ def collect_status(repo_id, token, run_gh, limit=50):
         jobs = []
         if run.get("status") not in {"queued", "completed"}:
             try:
-                jobs = json.loads(run_gh("run", "view", str(run["databaseId"]), "--repo", "hub-google/audiobook-generator", "--json", "jobs")).get("jobs") or []
+                jobs = json.loads(run_gh("run", "view", str(run["databaseId"]), "--repo", "lab-google/audiobook-generator", "--json", "jobs")).get("jobs") or []
             except Exception:
                 jobs = []
         rows[title] = {"title": title, "phase1_run_id": run["databaseId"], "phase1_run_url": run.get("url", ""),
@@ -115,7 +115,7 @@ def collect_status(repo_id, token, run_gh, limit=50):
                        "phase1": phase1_text(run, jobs), "states": [], "updated_at": run.get("updatedAt", "")}
 
     resume_runs = json.loads(run_gh(
-        "run", "list", "--repo", "hub-google/audiobook-generator", "--workflow", "resume-hf-upload.yml",
+        "run", "list", "--repo", "lab-google/audiobook-generator", "--workflow", "resume-hf-upload.yml",
         "--event", "workflow_dispatch", "--limit", str(limit),
         "--json", "databaseId,displayTitle,status,conclusion,createdAt,updatedAt,url",
     ))

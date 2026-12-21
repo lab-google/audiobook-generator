@@ -42,7 +42,7 @@ jobs:
           file: Dockerfile.worker
           push: true
           tags: |
-            ghcr.io/hub-google/audiobook-worker:v1
-            ghcr.io/hub-google/audiobook-worker:${{ github.sha }}
+            ghcr.io/lab-google/audiobook-worker:v1
+            ghcr.io/lab-google/audiobook-worker:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

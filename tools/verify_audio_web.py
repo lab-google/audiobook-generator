@@ -606,7 +606,7 @@ def main():
             desktop.evaluate("""() => {
               const anchor=document.createElement('a');
               anchor.id='audio-run-link-smoke';
-              anchor.href='https://github.com/hub-google/audiobook-generator/actions/runs/12345';
+              anchor.href='https://github.com/lab-google/audiobook-generator/actions/runs/12345';
               anchor.textContent='測試站內 Run 資訊';
               document.querySelector('#runs').append(anchor);
             }""")

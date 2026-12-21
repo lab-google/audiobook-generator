@@ -19,4 +19,4 @@ Audiobook Studio Automation ("we", "our", or "the Application") is an internal a
 
 ## 5. Contact
 For any questions regarding this Privacy Policy, please contact via the project repository:
-https://github.com/hub-google/audiobook-generator
+https://github.com/lab-google/audiobook-generator

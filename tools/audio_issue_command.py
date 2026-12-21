@@ -411,7 +411,8 @@ def apply_command(command, store, profiles, issue_number, token, repo):
                 raise ValueError("Selected task is not completed")
             return move_tasks_to_pending(q, ids, status="paused")
         if operation == "delete":
-            if any(t["status"] not in {"queued", "paused", "interrupted", "stopped"} for t in targets):
+            deletable = {"queued", "paused", "interrupted", "stopped", "needs_attention", "waiting_review", "waiting_retry"}
+            if any(t["status"] not in deletable for t in targets):
                 raise ValueError("Cannot delete an active task")
             for task_id in ids:
                 q = delete_task(q, task_id)

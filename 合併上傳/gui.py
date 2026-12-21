@@ -64,7 +64,7 @@ from hf_catalog import HfBook, HfCatalog, load_local_env
 from merge_plan import build_plan, format_duration, format_size
 from merge_status import collect_status
 
-REPOSITORY, WORKFLOW = "hub-google/audiobook-generator", "merge-hf-book.yml"
+REPOSITORY, WORKFLOW = "lab-google/audiobook-generator", "merge-hf-book.yml"
 
 def find_gh():
     fixed = Path(r"C:\Program Files\GitHub CLI\gh.exe")

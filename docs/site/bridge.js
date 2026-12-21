@@ -390,7 +390,7 @@
    send("restore",{task_ids:[id]},"移回待製作佇列");
  };
  window.deleteTask=async function(id){
-  if(confirm("確定刪除這本未執行的小說嗎？"))
+  if(confirm("確定刪除這本小說嗎？（不會刪除既有 HF 或 YouTube 成品）"))
    send("delete",{task_ids:[id]},"刪除小說任務");
  };
  window.approveTask=async function(id,patterns){
@@ -709,8 +709,8 @@
    ["batch-resume",()=>multi("status",{task_ids:selectedPermitted(["queued","paused"]),status:"queued"},"批次恢復")],
    ["batch-complete",()=>{if(confirm("確定將選取小說標為完成（不代表已上傳）？"))
     multi("complete",{task_ids:selectedPermitted(["queued","paused","interrupted","stopped"])},"批次標記完成");}],
-   ["batch-delete",()=>{if(confirm("確定刪除所有選取的待製作小說？"))
-    multi("delete",{task_ids:selectedPermitted(["queued","paused","interrupted","stopped"])},"批次刪除小說");}],
+   ["batch-delete",()=>{if(confirm("確定刪除所有選取的小說嗎？（不會刪除既有 HF 或 YouTube 成品）"))
+    multi("delete",{task_ids:selectedPermitted(["queued","paused","interrupted","stopped","needs_attention","waiting_review","waiting_retry"])},"批次刪除小說");}],
    ["batch-export",()=>requestArtifactExport(selectedActive().map(t=>t.task_id))],
    ["batch-export-completed",()=>requestArtifactExport([...selectedCompleted])],
    ["batch-restore",()=>{if(!selectedCompleted.size)throw Error("請選擇已完成小說");

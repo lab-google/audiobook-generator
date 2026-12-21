@@ -370,3 +370,34 @@ def test_review_approval_requires_cover_manifest_evidence():
     assert task["status"]=="waiting_review"
     assert 739 not in state.get("web_applied_issue_ids",[])
     profiles.mutate.assert_not_called()
+
+
+def test_delete_allows_needs_attention_waiting_review_and_waiting_retry():
+    from src.cloud_queue import empty_queue, new_task
+    from tools.audio_issue_command import apply_command
+    from unittest.mock import Mock
+
+    state = empty_queue()
+    t1 = new_task("https://69shuba.com/book/101/", "NeedsAttentionBook", 1, 10)
+    t1["status"] = "needs_attention"
+    t2 = new_task("https://69shuba.com/book/102/", "WaitingReviewBook", 1, 10)
+    t2["status"] = "waiting_review"
+    t3 = new_task("https://69shuba.com/book/103/", "ActiveBook", 1, 10)
+    t3["status"] = "processing"
+    state["queue"].extend([t1, t2, t3])
+
+    class Store:
+        def load(self):
+            return state, None
+        def mutate(self, fn, msg):
+            nonlocal state
+            state = fn(state)
+
+    profiles = Mock()
+    cmd = {"op": "delete", "data": {"task_ids": [t1["task_id"], t2["task_id"]]}}
+    apply_command(cmd, Store(), profiles, 801, "token", "lab-google/audiobook-generator")
+    assert [t["task_id"] for t in state["queue"]] == [t3["task_id"]]
+
+    active_cmd = {"op": "delete", "data": {"task_ids": [t3["task_id"]]}}
+    with pytest.raises(ValueError, match="Cannot delete an active task"):
+        apply_command(active_cmd, Store(), profiles, 802, "token", "lab-google/audiobook-generator")

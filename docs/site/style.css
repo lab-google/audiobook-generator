@@ -135,8 +135,9 @@
 
 /* Fixed shared queue columns. Book length never changes the position of dates or buttons. */
 #queue-table-wrap,#completed-table-wrap{width:100%;max-width:100%;min-width:0;overflow:auto;max-height:54vh;scrollbar-gutter:stable}
-#queue-table-wrap table,#completed-table-wrap table{table-layout:fixed;width:100%;min-width:1120px;border-collapse:collapse}
-.q-position{width:64px}.q-book{width:19%}.q-chapter{width:85px}.q-duplicate{width:70px}.q-status{width:140px}.q-verified{width:91px}.q-hf{width:60px}.q-youtube{width:76px}.q-run{width:145px}.q-actions{width:230px}
+#queue-table-wrap table,#completed-table-wrap table{table-layout:fixed;width:100%;min-width:960px;border-collapse:collapse}
+.q-position{width:56px}.q-book{width:17%}.q-chapter{width:76px}.q-duplicate{width:62px}.q-status{width:136px}.q-verified{width:82px}.q-hf{width:54px}.q-youtube{width:68px}.q-run{width:136px}.q-actions{width:236px}
+.danger-btn{color:#b42318!important;border-color:#f3c9c9!important;background:#fff5f5!important}.danger-btn:hover{background:#ffe4e6!important}
 #queue-table-wrap th,#completed-table-wrap th{position:sticky;top:0;z-index:1;white-space:nowrap;font-size:12px;background:#f4f6fa}
 #queue-table-wrap td,#completed-table-wrap td{padding:8px 9px;min-width:0;overflow-wrap:anywhere;vertical-align:middle}
 #completed-table-wrap .completed-item{display:table-row;padding:0;border:0}
