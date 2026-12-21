@@ -29,7 +29,21 @@
   <div class="guide-step"><div aria-live="polite" aria-atomic="true"><strong id="guide-phase">從一本書開始</strong>
   <p id="guide-advice">有來源網址就能先預覽目錄，還不會啟動製作。</p></div>
   <button id="guide-next" type="button">新增一本小說</button></div>
-  <button id="guide-check-text" class="secondary" type="button" hidden>核對原稿與清理預覽</button>
+  <details id="episode-planner">
+  <summary>試算有聲小說分集</summary>
+  <p>用章數與平均朗讀時間估算。實際分集需核對每章成片時長和檔案大小。</p>
+  <form id="episode-estimate">
+    <div class="inline-actions">
+      <label>章數 <input id="estimate-chapters" type="number" min="1" max="999999" required></label>
+      <label>平均每章分鐘數 <input id="estimate-minutes" type="number" min="1" max="999999" required></label>
+      <button type="submit">試算</button>
+      <button id="estimate-example" type="button" class="secondary">載入短篇示例</button>
+    </div>
+    <p id="estimate-result" role="status"></p>
+  </form>
+  <p><a href="https://support.google.com/youtube/answer/71673?hl=zh-Hant" target="_blank" rel="noopener noreferrer">YouTube 單支上限為 12 小時或 256 GB，以先達到者為準</a>。</p>
+</details>
+<button id="guide-check-text" class="secondary" type="button" hidden>核對原稿與清理預覽</button>
   <details><summary>從來源到 YouTube 的完整路線</summary>
   <ol><li>貼來源、預覽目錄，選章節再加入。</li><li>檢查原文、清理後的朗讀稿與封面。</li>
   <li>確認後製後，追蹤語音、字幕和成片。</li><li>核對影片、標題、縮圖和 YouTube 上傳紀錄。</li>
@@ -406,4 +420,5 @@
 </main>
 </div>
 <script src="./run-evidence.js?v=20261220-exact-run-state" defer></script><script src="./app.js?v=20261220-review-notes" defer></script><script src="./part-inspection.js?v=20261219-exact-parts" defer></script><script src="./artifact-zip-review.js?v=20261220-original-sample-player" defer></script><script src="./production-guide.js?v=20261219-output-review" defer></script><script src="./bridge.js?v=20261220-dispatch-preview" defer></script><script src="./portable-draft.js?v=20261220-portable-draft" defer></script><script src="./novel-search.js?v=20261130-audio-github-only-01" defer></script><script src="./cleaner-parity.js?v=20261219-preflight-check" defer></script><script src="./review-inspector.js?v=20261219-preflight-check" defer></script><script src="./manual-cover.js?v=20261220-cover-composition" defer></script><script src="./batch-cover.js?v=20261130-audio-github-only-01" defer></script><script src="./external-info.js?v=20261130-audio-github-only-01" defer></script><script src="./draft-cover-info.js?v=20261130-prompt-cache-guard-01" defer></script><script src="./cloud-log.js?v=20261207-actions-progress" defer></script>
+<script src="./episode-estimate.js" defer></script>
 </body></html>
