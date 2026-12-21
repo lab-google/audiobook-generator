@@ -138,6 +138,11 @@
 #queue-table-wrap table,#completed-table-wrap table{table-layout:fixed;width:100%;min-width:960px;border-collapse:collapse}
 .q-position{width:56px}.q-book{width:17%}.q-chapter{width:76px}.q-duplicate{width:62px}.q-status{width:136px}.q-verified{width:82px}.q-hf{width:54px}.q-youtube{width:68px}.q-run{width:136px}.q-actions{width:236px}
 .danger-btn{color:#b42318!important;border-color:#f3c9c9!important;background:#fff5f5!important}.danger-btn:hover{background:#ffe4e6!important}
+.pipeline-stepper{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.step-chip{display:inline-flex;align-items:center;padding:2px 6px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid #e2e8f0;background:#f8fafc;color:#64748b}
+.step-chip.done{background:#dcfce7;border-color:#bbf7d0;color:#166534}
+.step-chip.active{background:#dbeafe;border-color:#bfdbfe;color:#1e40af}
+.step-chip.err{background:#fee2e2;border-color:#fecaca;color:#991b1b}
 #queue-table-wrap th,#completed-table-wrap th{position:sticky;top:0;z-index:1;white-space:nowrap;font-size:12px;background:#f4f6fa}
 #queue-table-wrap td,#completed-table-wrap td{padding:8px 9px;min-width:0;overflow-wrap:anywhere;vertical-align:middle}
 #completed-table-wrap .completed-item{display:table-row;padding:0;border:0}

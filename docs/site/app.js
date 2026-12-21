@@ -150,6 +150,23 @@ function buildTaskRow(task,index){
  col((task.start_chapter||1)+"–"+(task.end_chapter||"全部"));
  col(task.duplicate_chapter_count??"—");
  const status=col("");const badge=document.createElement("span");badge.className="status "+statusClass(task.status);badge.textContent=statusName(task.status);status.append(badge);
+ const stepper=document.createElement("div");stepper.className="pipeline-stepper";
+ const reviewDone=task.preflight_reviewed||task.ad_review?.status==="approved"||task.workflow_phase==="processing"||task.status==="completed";
+ const reviewWait=task.status==="waiting_review";
+ const steps=[
+  ["1.TXT",task.stages?.scrape?.status||"pending"],
+  ["2.封面",task.stages?.cover?.status||"pending"],
+  ["3.審核",reviewDone?"completed":(reviewWait?"running":"pending")],
+  ["4.成片",task.status==="completed"?"completed":(task.stages?.processing?.status||(task.workflow_phase==="processing"?"running":"pending"))]
+ ];
+ for(const [label,st] of steps){
+  const chip=document.createElement("span");
+  const cls=st==="completed"?"done":(st==="failed"?"err":(["running","in_progress","queued"].includes(st)?"active":"idle"));
+  chip.className="step-chip "+cls;
+  chip.textContent=label;
+  stepper.append(chip);
+ }
+ status.append(stepper);
  const detail=document.createElement("small");detail.textContent="TXT "+stageBadge(task,"scrape")+" / 封面 "+stageBadge(task,"cover")+" / 影片 "+stageBadge(task,"processing");
  const coverIssue=task.stages?.cover?.status==="failed"?(task.stages.cover.failure_detail||task.stages.cover.reason||"封面任務失敗"):"";
  if(coverIssue){detail.title=coverIssue;badge.title=coverIssue;}

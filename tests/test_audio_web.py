@@ -82,7 +82,7 @@ def test_web_progress_and_completion_controls():
     html=(ROOT/"docs/site/index.html").read_text(encoding="utf-8")
     js=(ROOT/"docs/site/app.js").read_text(encoding="utf-8")
     assert 'id="progress-dialog"' in html
-    assert "async function showProgress(id)" in js
+    assert "async function showProgress(id" in js
     bridge=(ROOT/"docs/site/bridge.js").read_text(encoding="utf-8")
     for label in ("cancelRunningTask","markCompleted","restoreCompleted"):
         assert "window."+label+"=async function" in bridge
@@ -201,7 +201,7 @@ def test_artifact_download_links_use_github_native_pages():
     html=(ROOT/"docs/site/index.html").read_text(encoding="utf-8")
     js=(ROOT/"docs/site/app.js").read_text(encoding="utf-8")
     assert 'id="progress-artifacts"' in html
-    assert 'makeBtn("成品下載",window.exportArtifacts' in js
+    assert 'makeBtn("申請匯出 ZIP",window.exportArtifacts' in js
     assert 'const res=await request("/actions/runs/"' in js
     assert 'link.textContent="GitHub Artifact｜"' in js
     assert 'link.href="https://github.com/"+REPO+"/actions/runs/"+encodeURIComponent(runId)' in js
@@ -227,7 +227,7 @@ def test_publish_at_respects_stored_timezone():
 def test_download_is_not_miswired_to_progress():
     js=(ROOT/"docs/site/app.js").read_text(encoding="utf-8")
     assert 'makeBtn("成品下載",showProgress' not in js
-    assert 'makeBtn("成品下載",window.exportArtifacts' in js
+    assert 'makeBtn("申請匯出 ZIP",window.exportArtifacts' in js
 
 
 def test_click_handlers_explicitly_bind_new_tokenless_issue_bridge():
@@ -288,9 +288,9 @@ def test_one_click_bulk_download_requests_github_artifact_export():
     workflow=(ROOT/".github/workflows/audio-export-artifacts.yml").read_text(encoding="utf-8")
     for id in ("batch-export","batch-export-completed"):
         assert f'id="{id}"' in html
-    assert 'makeBtn("成品下載",window.exportArtifacts' in app
-    assert 'window.exportArtifacts=async function' in bridge
-    assert 'multi("export_artifacts"' in bridge
+    assert 'makeBtn("申請匯出 ZIP",window.exportArtifacts' in app
+    assert 'window.exportArtifacts=function' in bridge
+    assert 'send("export_artifacts"' in bridge
     assert "secrets.GITHUB_TOKEN" in workflow
     assert "tools.export_run_artifacts" in workflow
 
