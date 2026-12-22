@@ -31,7 +31,7 @@ jobs:
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
             env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
             /usr/bin/python3 -m tools.audio_preview_smoke --out "$out"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: original-preview-no-youtube
           path: ${{ runner.temp }}/audio-original-preview/
