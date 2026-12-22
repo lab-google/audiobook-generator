@@ -305,7 +305,7 @@ def main():
                 completed.locator('input[type="checkbox"]').check()
                 for name in ["batch-export-completed","batch-cover-completed","batch-restore"]:
                     attempt_button("#"+name)
-                for name in ["成品下載","整包下載","移回佇列"]:
+                for name in ["查看影片與字幕","申請匯出 ZIP","移回佇列"]:
                     btn=completed.get_by_role("button",name=name).first
                     if btn.count() and btn.is_visible() and btn.is_enabled():
                         btn.click();page.wait_for_timeout(100)
@@ -316,8 +316,8 @@ def main():
             assert page.locator("#gui-pending-pane").is_visible()
             attempt_button('#queue-body tr:first-child button:has-text("進度")',keep_dialog=True)
             attempt_button("#progress-refresh-now",keep_dialog=True)
-            page.locator("#progress-log-search").fill("ERROR")
-            assert page.locator("#progress-raw-log").count()==1
+            assert page.locator("#progress-detail").is_visible()
+            assert page.locator("#progress-jobs").count()==1 and page.locator("#progress-artifacts").count()==1
             attempt_button("#progress-close")
             attempt_button('#queue-body tr:first-child button:has-text("編輯")',keep_dialog=True)
             attempt_button("#edit-load-catalog",keep_dialog=True)
