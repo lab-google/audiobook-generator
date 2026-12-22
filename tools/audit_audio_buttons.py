@@ -276,7 +276,7 @@ def main():
             page.locator("#end-chapter").fill("3")
             attempt_button("#enqueue-btn")
             page.locator('[data-tab="runs"]').click()
-            page.locator("#cloud-log-console").get_by_text("AUDIO 雲端日誌就緒").wait_for(timeout=10000)
+            page.locator("#cloud-log-console").get_by_text("AUDIO 雲端狀態就緒").wait_for(timeout=10000)
             for control in ["cloud-log-refresh","cloud-log-copy","cloud-log-clear",
                             "cloud-log-pause","cloud-log-pause"]:
                 attempt_button("#"+control)
