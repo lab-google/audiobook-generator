@@ -573,9 +573,9 @@ def main():
             desktop.locator("#review-form button[type=submit]").click()
             desktop.locator("#review-dialog").wait_for(state="hidden")
             desktop.wait_for_function("window.__webCommands.includes('review')",timeout=15000)
-            desktop.locator("#queue-body tr").first.get_by_role("button", name="成品下載").click()
+            desktop.locator("#queue-body tr").first.get_by_role("button", name="申請匯出 ZIP").click()
             desktop.wait_for_function("window.__webCommands.includes('export_artifacts')",timeout=15000)
-            assert not desktop.locator("#progress-dialog").is_visible(), "成品下載不得誤開查看進度"
+            assert not desktop.locator("#progress-dialog").is_visible(), "申請匯出 ZIP 不得誤開查看進度"
             desktop.locator("#queue-body tr").first.get_by_role("button", name="進度").click()
             assert desktop.locator("#progress-dialog").is_visible()
             assert "原創測試小說" in desktop.locator("#progress-detail").inner_text()
